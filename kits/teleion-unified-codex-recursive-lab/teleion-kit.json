@@ -1,0 +1,36 @@
+{
+  "schema_version": "teleion.kit.v1",
+  "kit_id": "teleion-unified-codex-recursive-lab",
+  "wave": "44A",
+  "title": "Unified Codex 18-Agency MoE + Pure-Blood Wasm Parameterized 6-Variation Recursive Realism Workbench",
+  "license": "MIT",
+  "repository": "https://github.com/ThatAITechGuy/teleion-physical-realism-lab",
+  "kit_path": "kits/teleion-unified-codex-recursive-lab",
+  "entrypoints": {
+    "selftest": "python3 run_parameterized_variation_sweep.py --self-test",
+    "sweep": "python3 run_parameterized_variation_sweep.py --config experiment_config.json",
+    "workbench": "Teleion-Unified-Recursive-Comparison-Workbench.html",
+    "config": "experiment_config.json",
+    "codex_snapshot": "codex_historical_ledgers_snapshot.json"
+  },
+  "tunable_parameter_count": 26,
+  "verified_metrics": {
+    "wasm_modules_zero_import": 3,
+    "variations_count": 6,
+    "v1_baseline_unified": 44.68,
+    "v2_greedy_goodhart_unified": 54.46,
+    "v3_cold_ratchet_unified": 52.94,
+    "v4_codex_18agency_unified": 91.42,
+    "v5_unified_daylight_score": 88.62,
+    "v6_unified_golden_hour_score": 93.61,
+    "v5_v6_mean_unified": 91.12,
+    "v5_v6_max_glare_pct": 0.0,
+    "v5_v6_ap_v03_pass": true,
+    "v5_v6_council_vetoes": 0,
+    "dark_monoculture_count": 0
+  },
+  "teleion_surfaces": {
+    "index": "https://index.teleionlabs.com/",
+    "intel": "https://intel.teleionlabs.com/"
+  }
+}

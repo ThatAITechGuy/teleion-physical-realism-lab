@@ -1,0 +1,324 @@
+{
+  "schema_version": "teleion.codex_historical_ledgers_snapshot.v1",
+  "autolearn_moe_councils": {
+    "engine": "teleion-autolearn-moe-rs",
+    "overall_verdict": "APPROVED",
+    "total_councils": 3,
+    "total_agencies": 18,
+    "generations_count": 9,
+    "executive_summary": {
+      "evolution_ledger_file": "autolearn_evolution_ledger.jsonl",
+      "evolved_model_file": "evolved_moe_router_gen8.json",
+      "generations_completed": 8,
+      "heldout_consensus_confidence": 0.9351,
+      "heldout_fullres_gain": 1.14,
+      "heldout_gen0_fullres_consensus": 94.07,
+      "heldout_gen8_fullres_consensus": 95.21,
+      "heldout_inter_council_std": 1.723,
+      "heldout_total_vetoes": 0,
+      "proof_sheet_file": "autolearn_gen0_vs_gen8_proof.png",
+      "pseudo_labels_promoted": 6,
+      "rollbacks_triggered": 2,
+      "train_gain": 4.902,
+      "train_gen0_score": 92.088,
+      "train_gen8_score": 96.989,
+      "unlabeled_pool_size": 6
+    },
+    "council_tier_rollup": [
+      {
+        "heldout_delta": 0.24,
+        "heldout_gen0_mean": 96.38,
+        "heldout_gen8_mean": 96.61,
+        "name": "Council_I_Photoreal_Cinema_Craft",
+        "tier": 1
+      },
+      {
+        "heldout_delta": 0.7,
+        "heldout_gen0_mean": 95.04,
+        "heldout_gen8_mean": 95.74,
+        "name": "Council_II_Geometry_Motion_Style",
+        "tier": 2
+      },
+      {
+        "heldout_delta": 2.61,
+        "heldout_gen0_mean": 90.5,
+        "heldout_gen8_mean": 93.11,
+        "name": "Council_III_Adversarial_RedTeam_Oversight",
+        "tier": 3
+      }
+    ],
+    "reference_centroid_16d": {
+      "contact_contrast": 0.05701,
+      "flat_ratio": 0.065,
+      "luma_p05": 0.02019,
+      "luma_p50": 0.22533,
+      "luma_p99": 0.85587,
+      "luma_std": 0.20093,
+      "macro_rms": 0.0583,
+      "meso_rms": 0.04808,
+      "micro_rms": 0.04602,
+      "oklab_p50": 0.01828,
+      "oklab_p90": 0.04204,
+      "orient_entropy": 3.23106,
+      "shannon_bits": 7.16635,
+      "sobel_edge": 0.42619,
+      "specular_tail": 3.94972,
+      "yavg": 0.2611
+    },
+    "generation_curve": [
+      {
+        "gen": 0,
+        "heldout_score": 94.785,
+        "train_score": 95.775,
+        "inter_council_std": 1.6704,
+        "confidence": 0.9346,
+        "vetoes": 0,
+        "status": "BASELINE"
+      },
+      {
+        "gen": 1,
+        "heldout_score": 95.651,
+        "train_score": 96.268,
+        "inter_council_std": 0.9493,
+        "confidence": 0.9797,
+        "vetoes": 0,
+        "status": "ACCEPTED"
+      },
+      {
+        "gen": 2,
+        "heldout_score": 96.311,
+        "train_score": 96.596,
+        "inter_council_std": 0.7915,
+        "confidence": 0.9885,
+        "vetoes": 0,
+        "status": "ACCEPTED"
+      },
+      {
+        "gen": 3,
+        "heldout_score": 96.515,
+        "train_score": 96.716,
+        "inter_council_std": 0.7191,
+        "confidence": 0.9898,
+        "vetoes": 0,
+        "status": "ACCEPTED"
+      },
+      {
+        "gen": 4,
+        "heldout_score": 96.515,
+        "train_score": 96.716,
+        "inter_council_std": 0.7191,
+        "confidence": 0.9898,
+        "vetoes": 0,
+        "status": "ROLLED_BACK"
+      },
+      {
+        "gen": 5,
+        "heldout_score": 96.619,
+        "train_score": 96.842,
+        "inter_council_std": 0.6692,
+        "confidence": 0.9907,
+        "vetoes": 0,
+        "status": "ACCEPTED"
+      },
+      {
+        "gen": 6,
+        "heldout_score": 96.619,
+        "train_score": 96.842,
+        "inter_council_std": 0.6692,
+        "confidence": 0.9907,
+        "vetoes": 0,
+        "status": "ROLLED_BACK"
+      },
+      {
+        "gen": 7,
+        "heldout_score": 96.67,
+        "train_score": 96.927,
+        "inter_council_std": 0.6845,
+        "confidence": 0.991,
+        "vetoes": 0,
+        "status": "ACCEPTED"
+      },
+      {
+        "gen": 8,
+        "heldout_score": 96.709,
+        "train_score": 96.992,
+        "inter_council_std": 0.7005,
+        "confidence": 0.9909,
+        "vetoes": 0,
+        "status": "ACCEPTED"
+      }
+    ],
+    "unlabeled_pseudo_vetoes": 1,
+    "unlabeled_pseudo_promoted": 5
+  },
+  "terrain_and_form_v2": {
+    "total_logged_entries": 100,
+    "pass_entries": 73,
+    "min_guard_v2": 40.53,
+    "max_guard_v2": 95.49,
+    "checkpoint_curve": [
+      {
+        "idx": 1,
+        "tag": "hero",
+        "score": 73.27,
+        "verdict": "WARN"
+      },
+      {
+        "idx": 6,
+        "tag": "hero",
+        "score": 64.34,
+        "verdict": "REJECT"
+      },
+      {
+        "idx": 11,
+        "tag": "hero",
+        "score": 82.1,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 16,
+        "tag": "hero",
+        "score": 42.69,
+        "verdict": "REJECT"
+      },
+      {
+        "idx": 21,
+        "tag": "hero",
+        "score": 87.53,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 26,
+        "tag": "hero",
+        "score": 86.4,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 31,
+        "tag": "hero",
+        "score": 89.76,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 36,
+        "tag": "hero",
+        "score": 93.43,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 41,
+        "tag": "hero",
+        "score": 93.43,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 46,
+        "tag": "hero",
+        "score": 93.43,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 51,
+        "tag": "hero",
+        "score": 93.43,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 56,
+        "tag": "hero",
+        "score": 93.43,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 61,
+        "tag": "hero",
+        "score": 93.43,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 66,
+        "tag": "hero",
+        "score": 93.43,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 71,
+        "tag": "hero",
+        "score": 90.89,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 76,
+        "tag": "hero",
+        "score": 69.38,
+        "verdict": "REJECT"
+      },
+      {
+        "idx": 81,
+        "tag": "hero",
+        "score": 74.04,
+        "verdict": "REJECT"
+      },
+      {
+        "idx": 86,
+        "tag": "hero",
+        "score": 83.28,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 91,
+        "tag": "hero",
+        "score": 89.06,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 96,
+        "tag": "hero",
+        "score": 89.06,
+        "verdict": "PASS"
+      },
+      {
+        "idx": 100,
+        "tag": "macro-wing",
+        "score": 89.28,
+        "verdict": "PASS"
+      }
+    ],
+    "form_comparison_hero": {
+      "designation": "AMPHORA",
+      "real_photo_fidelity_score": 78.61,
+      "sub_scores": {
+        "edge_facet_score": 95.94,
+        "micro_texture_hf_score": 64.13,
+        "material_chroma_score": 77.16,
+        "specular_lighting_score": 77.58,
+        "anisotropy_structure_score": 77.2,
+        "eoh_orientation_match_score": 92.66,
+        "hue_neutrality_score": 38.23
+      }
+    },
+    "workshop_humanlang_directives_count": 21,
+    "workshop_humanlang_sample": [
+      "CONTRACT \"Strata Workshop \u2022 selected form and supporting surface\"",
+      "REQUIRE min_scene_vertices >= 180000",
+      "REQUIRE min_pbr_channels >= 9",
+      "REQUIRE min_texture_resolution >= 2048",
+      "REQUIRE min_shannon_entropy_bits >= 5.8",
+      "REQUIRE min_edge_density >= 0.14",
+      "REQUIRE min_macro_renders >= 3",
+      "REQUIRE roughness_map == true",
+      "REQUIRE normal_map == true",
+      "REQUIRE metalness_map == true"
+    ]
+  },
+  "omnilayer_critique_100q": {
+    "entries": 1,
+    "latest": {
+      "ts": "2026-12-27T16:08:22",
+      "edit": "kbj_v3_02_lolsos_multichapter_sapphire_gold_ruby.mp4",
+      "score": 83.8,
+      "passed": 84,
+      "failed": 16
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "schema_version": "teleion.unified_codex_recursive_config.v1",
+  "optimizer": {
+    "learning_rate": 0.45,
+    "max_passes": 5,
+    "pareto_tolerance": 3.0,
+    "rollback_strictness": 0.86,
+    "recurrent_decay": 0.38,
+    "recurrent_alpha": 0.45,
+    "render_width": 400,
+    "render_height": 225
+  },
+  "council_weights": {
+    "tier1_cinema_weight": 0.36,
+    "tier2_geometry_weight": 0.32,
+    "tier3_redteam_weight": 0.32,
+    "veto_threshold": 65.0,
+    "reference_centroid_blend": 0.25,
+    "agency_count": 18
+  },
+  "optics_and_pbr": {
+    "ar_damp": 0.78,
+    "edge_feather": 0.78,
+    "soft_knee": 0.73,
+    "mist_density": 0.12,
+    "roughness_floor": 0.44,
+    "weathering_micro": 0.76,
+    "contact_ao": 0.82,
+    "refraction_thick": 0.68,
+    "ior": 1.52,
+    "focal_mm": 50
+  },
+  "style_envelopes": {
+    "overcast_daylight": { "mean_y_min": 118, "mean_y_max": 178, "p95_min": 182 },
+    "tactile_editorial": { "mean_y_min": 98, "mean_y_max": 172, "p95_min": 172 },
+    "golden_hour_exterior": { "mean_y_min": 84, "mean_y_max": 154, "p95_min": 175 },
+    "wet_noir_ar": { "mean_y_min": 34, "mean_y_max": 98, "p95_min": 120 }
+  },
+  "ap_v03_anti_plain_block": {
+    "max_flat_tile_ratio": 0.32,
+    "max_contiguous_block_ratio": 0.22,
+    "max_edge_white_glare_ratio": 0.025,
+    "max_oklab_chroma_p90": 0.145
+  }
+}

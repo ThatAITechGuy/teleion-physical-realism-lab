@@ -1,0 +1,17 @@
+# Teleion Unified Codex+Antigravity Parameterized Recursive Lab (Wave 44A)
+> Unifies Codex 3-Tier 18-Agency MoE Council & 16-D perceptual centroid with Antigravity Pure-Blood v0.0.28 zero-import Wasm recursive/recurrent 3D realism learner and AP-V01..V04 Anti-Plain-Block gate across 6 side-by-side variations (V1..V6) and 26 tunable settings.
+
+## Commands
+- Self-test (9/9 checks): `python3 run_parameterized_variation_sweep.py --self-test`
+- Full 6-variation sweep: `python3 run_parameterized_variation_sweep.py --config experiment_config.json`
+- Interactive A/B Workbench: `Teleion-Unified-Recursive-Comparison-Workbench.html`
+
+## Highlights
+- 3 Zero-Import Blood Wasm Modules (`vendor_wasm/{blood_recursive_learner,blood_guard_v3,blood_optics_v2}.wasm`, 0 imports)
+- Codex Real Historical Ledgers (`codex_historical_ledgers_snapshot.json`): AutoLearn Gen 0->8 (94.79->96.71, 18 agencies), Terrain-and-Form (100 entries, max 95.49), OmniLayer critique_100q (83.8)
+- 6-Variation Proof (`V1..V6`): V1 baseline VETOED (44.7, 42.4% glare, AP-V03 BLOCK), V2 greedy Goodhart VETOED (54.5, 24.5% glare), V3 cold ratchet caught 3 rollbacks (52.9), V4 18-Agency APPROVED (91.4, 0% glare), V5 Unified Daylight APPROVED (88.6, 0% glare, AP-V03 PASS), V6 Unified Golden-Hour APPROVED (93.6, Gv3 91.8 PASS_V3, 0% glare, AP-V03 PASS)
+
+## Links
+- https://index.teleionlabs.com/
+- https://intel.teleionlabs.com/
+- https://github.com/ThatAITechGuy/teleion-physical-realism-lab

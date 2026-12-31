@@ -1,0 +1,1565 @@
+{
+  "schema_version": "teleion.wave44a_unified_comparison_report.v1",
+  "config": {
+    "schema_version": "teleion.unified_codex_recursive_config.v1",
+    "optimizer": {
+      "learning_rate": 0.45,
+      "max_passes": 5,
+      "pareto_tolerance": 3.0,
+      "rollback_strictness": 0.86,
+      "recurrent_decay": 0.38,
+      "recurrent_alpha": 0.45,
+      "render_width": 400,
+      "render_height": 225
+    },
+    "council_weights": {
+      "tier1_cinema_weight": 0.36,
+      "tier2_geometry_weight": 0.32,
+      "tier3_redteam_weight": 0.32,
+      "veto_threshold": 65.0,
+      "reference_centroid_blend": 0.25,
+      "agency_count": 18
+    },
+    "optics_and_pbr": {
+      "ar_damp": 0.78,
+      "edge_feather": 0.78,
+      "soft_knee": 0.73,
+      "mist_density": 0.12,
+      "roughness_floor": 0.44,
+      "weathering_micro": 0.76,
+      "contact_ao": 0.82,
+      "refraction_thick": 0.68,
+      "ior": 1.52,
+      "focal_mm": 50
+    },
+    "style_envelopes": {
+      "overcast_daylight": {
+        "mean_y_min": 118,
+        "mean_y_max": 178,
+        "p95_min": 182
+      },
+      "tactile_editorial": {
+        "mean_y_min": 98,
+        "mean_y_max": 172,
+        "p95_min": 172
+      },
+      "golden_hour_exterior": {
+        "mean_y_min": 84,
+        "mean_y_max": 154,
+        "p95_min": 175
+      },
+      "wet_noir_ar": {
+        "mean_y_min": 34,
+        "mean_y_max": 98,
+        "p95_min": 120
+      }
+    },
+    "ap_v03_anti_plain_block": {
+      "max_flat_tile_ratio": 0.32,
+      "max_contiguous_block_ratio": 0.22,
+      "max_edge_white_glare_ratio": 0.025,
+      "max_oklab_chroma_p90": 0.145
+    }
+  },
+  "tunable_parameter_count": 26,
+  "width": 400,
+  "height": 225,
+  "wall_ms": 18886.8,
+  "wasm_modules": {
+    "blood_recursive_learner": {
+      "bytes": 48088,
+      "imports": 0
+    },
+    "blood_guard_v3": {
+      "bytes": 26665,
+      "imports": 0
+    },
+    "blood_optics_v2": {
+      "bytes": 40051,
+      "imports": 0
+    }
+  },
+  "codex_snapshot": {
+    "schema_version": "teleion.codex_historical_ledgers_snapshot.v1",
+    "autolearn_moe_councils": {
+      "engine": "teleion-autolearn-moe-rs",
+      "overall_verdict": "APPROVED",
+      "total_councils": 3,
+      "total_agencies": 18,
+      "generations_count": 9,
+      "executive_summary": {
+        "evolution_ledger_file": "autolearn_evolution_ledger.jsonl",
+        "evolved_model_file": "evolved_moe_router_gen8.json",
+        "generations_completed": 8,
+        "heldout_consensus_confidence": 0.9351,
+        "heldout_fullres_gain": 1.14,
+        "heldout_gen0_fullres_consensus": 94.07,
+        "heldout_gen8_fullres_consensus": 95.21,
+        "heldout_inter_council_std": 1.723,
+        "heldout_total_vetoes": 0,
+        "proof_sheet_file": "autolearn_gen0_vs_gen8_proof.png",
+        "pseudo_labels_promoted": 6,
+        "rollbacks_triggered": 2,
+        "train_gain": 4.902,
+        "train_gen0_score": 92.088,
+        "train_gen8_score": 96.989,
+        "unlabeled_pool_size": 6
+      },
+      "council_tier_rollup": [
+        {
+          "heldout_delta": 0.24,
+          "heldout_gen0_mean": 96.38,
+          "heldout_gen8_mean": 96.61,
+          "name": "Council_I_Photoreal_Cinema_Craft",
+          "tier": 1
+        },
+        {
+          "heldout_delta": 0.7,
+          "heldout_gen0_mean": 95.04,
+          "heldout_gen8_mean": 95.74,
+          "name": "Council_II_Geometry_Motion_Style",
+          "tier": 2
+        },
+        {
+          "heldout_delta": 2.61,
+          "heldout_gen0_mean": 90.5,
+          "heldout_gen8_mean": 93.11,
+          "name": "Council_III_Adversarial_RedTeam_Oversight",
+          "tier": 3
+        }
+      ],
+      "reference_centroid_16d": {
+        "contact_contrast": 0.05701,
+        "flat_ratio": 0.065,
+        "luma_p05": 0.02019,
+        "luma_p50": 0.22533,
+        "luma_p99": 0.85587,
+        "luma_std": 0.20093,
+        "macro_rms": 0.0583,
+        "meso_rms": 0.04808,
+        "micro_rms": 0.04602,
+        "oklab_p50": 0.01828,
+        "oklab_p90": 0.04204,
+        "orient_entropy": 3.23106,
+        "shannon_bits": 7.16635,
+        "sobel_edge": 0.42619,
+        "specular_tail": 3.94972,
+        "yavg": 0.2611
+      },
+      "generation_curve": [
+        {
+          "gen": 0,
+          "heldout_score": 94.785,
+          "train_score": 95.775,
+          "inter_council_std": 1.6704,
+          "confidence": 0.9346,
+          "vetoes": 0,
+          "status": "BASELINE"
+        },
+        {
+          "gen": 1,
+          "heldout_score": 95.651,
+          "train_score": 96.268,
+          "inter_council_std": 0.9493,
+          "confidence": 0.9797,
+          "vetoes": 0,
+          "status": "ACCEPTED"
+        },
+        {
+          "gen": 2,
+          "heldout_score": 96.311,
+          "train_score": 96.596,
+          "inter_council_std": 0.7915,
+          "confidence": 0.9885,
+          "vetoes": 0,
+          "status": "ACCEPTED"
+        },
+        {
+          "gen": 3,
+          "heldout_score": 96.515,
+          "train_score": 96.716,
+          "inter_council_std": 0.7191,
+          "confidence": 0.9898,
+          "vetoes": 0,
+          "status": "ACCEPTED"
+        },
+        {
+          "gen": 4,
+          "heldout_score": 96.515,
+          "train_score": 96.716,
+          "inter_council_std": 0.7191,
+          "confidence": 0.9898,
+          "vetoes": 0,
+          "status": "ROLLED_BACK"
+        },
+        {
+          "gen": 5,
+          "heldout_score": 96.619,
+          "train_score": 96.842,
+          "inter_council_std": 0.6692,
+          "confidence": 0.9907,
+          "vetoes": 0,
+          "status": "ACCEPTED"
+        },
+        {
+          "gen": 6,
+          "heldout_score": 96.619,
+          "train_score": 96.842,
+          "inter_council_std": 0.6692,
+          "confidence": 0.9907,
+          "vetoes": 0,
+          "status": "ROLLED_BACK"
+        },
+        {
+          "gen": 7,
+          "heldout_score": 96.67,
+          "train_score": 96.927,
+          "inter_council_std": 0.6845,
+          "confidence": 0.991,
+          "vetoes": 0,
+          "status": "ACCEPTED"
+        },
+        {
+          "gen": 8,
+          "heldout_score": 96.709,
+          "train_score": 96.992,
+          "inter_council_std": 0.7005,
+          "confidence": 0.9909,
+          "vetoes": 0,
+          "status": "ACCEPTED"
+        }
+      ],
+      "unlabeled_pseudo_vetoes": 1,
+      "unlabeled_pseudo_promoted": 5
+    },
+    "terrain_and_form_v2": {
+      "total_logged_entries": 100,
+      "pass_entries": 73,
+      "min_guard_v2": 40.53,
+      "max_guard_v2": 95.49,
+      "checkpoint_curve": [
+        {
+          "idx": 1,
+          "tag": "hero",
+          "score": 73.27,
+          "verdict": "WARN"
+        },
+        {
+          "idx": 6,
+          "tag": "hero",
+          "score": 64.34,
+          "verdict": "REJECT"
+        },
+        {
+          "idx": 11,
+          "tag": "hero",
+          "score": 82.1,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 16,
+          "tag": "hero",
+          "score": 42.69,
+          "verdict": "REJECT"
+        },
+        {
+          "idx": 21,
+          "tag": "hero",
+          "score": 87.53,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 26,
+          "tag": "hero",
+          "score": 86.4,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 31,
+          "tag": "hero",
+          "score": 89.76,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 36,
+          "tag": "hero",
+          "score": 93.43,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 41,
+          "tag": "hero",
+          "score": 93.43,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 46,
+          "tag": "hero",
+          "score": 93.43,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 51,
+          "tag": "hero",
+          "score": 93.43,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 56,
+          "tag": "hero",
+          "score": 93.43,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 61,
+          "tag": "hero",
+          "score": 93.43,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 66,
+          "tag": "hero",
+          "score": 93.43,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 71,
+          "tag": "hero",
+          "score": 90.89,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 76,
+          "tag": "hero",
+          "score": 69.38,
+          "verdict": "REJECT"
+        },
+        {
+          "idx": 81,
+          "tag": "hero",
+          "score": 74.04,
+          "verdict": "REJECT"
+        },
+        {
+          "idx": 86,
+          "tag": "hero",
+          "score": 83.28,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 91,
+          "tag": "hero",
+          "score": 89.06,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 96,
+          "tag": "hero",
+          "score": 89.06,
+          "verdict": "PASS"
+        },
+        {
+          "idx": 100,
+          "tag": "macro-wing",
+          "score": 89.28,
+          "verdict": "PASS"
+        }
+      ],
+      "form_comparison_hero": {
+        "designation": "AMPHORA",
+        "real_photo_fidelity_score": 78.61,
+        "sub_scores": {
+          "edge_facet_score": 95.94,
+          "micro_texture_hf_score": 64.13,
+          "material_chroma_score": 77.16,
+          "specular_lighting_score": 77.58,
+          "anisotropy_structure_score": 77.2,
+          "eoh_orientation_match_score": 92.66,
+          "hue_neutrality_score": 38.23
+        }
+      },
+      "workshop_humanlang_directives_count": 21,
+      "workshop_humanlang_sample": [
+        "CONTRACT \"Strata Workshop \u2022 selected form and supporting surface\"",
+        "REQUIRE min_scene_vertices >= 180000",
+        "REQUIRE min_pbr_channels >= 9",
+        "REQUIRE min_texture_resolution >= 2048",
+        "REQUIRE min_shannon_entropy_bits >= 5.8",
+        "REQUIRE min_edge_density >= 0.14",
+        "REQUIRE min_macro_renders >= 3",
+        "REQUIRE roughness_map == true",
+        "REQUIRE normal_map == true",
+        "REQUIRE metalness_map == true"
+      ]
+    },
+    "omnilayer_critique_100q": {
+      "entries": 1,
+      "latest": {
+        "ts": "2026-12-27T16:08:22",
+        "edit": "kbj_v3_02_lolsos_multichapter_sapphire_gold_ruby.mp4",
+        "score": 83.8,
+        "passed": 84,
+        "failed": 16
+      }
+    }
+  },
+  "variations": [
+    {
+      "id": "V1",
+      "label": "Naive Pass-0 Baseline (Glare + Flat)",
+      "algorithm": "Uncalibrated Baseline (No Guard)",
+      "scene_id": 0,
+      "style": "overcast_daylight",
+      "rollbacks": 0,
+      "memory_l1": 0,
+      "final_params": {
+        "ar_damp": 0,
+        "edge_feather": 0,
+        "soft_knee": 0.98,
+        "mist_density": 0,
+        "roughness_floor": 0.05,
+        "weathering_micro": 0.05,
+        "contact_ao": 0.1,
+        "refraction_thick": 0.08
+      },
+      "facets": {
+        "f1_geom": 94.118,
+        "f2_pbr_entropy": 21.009,
+        "f3_anti_glare": 0,
+        "f4_thickness_optics": 73.306,
+        "f5_contact_style": 40.245,
+        "f6_photo_setpoint": 94.987,
+        "f7_macro_stability": 35.617,
+        "composite": 48.046
+      },
+      "guard_v3": {
+        "edge_white_glare_ratio": 0.423827,
+        "edge_luma_p99": 253.51,
+        "highlight_clip_ratio": 0.321144,
+        "mirror_reflection_unblurred_score": 91.976,
+        "contact_grounding_score": 42.053,
+        "optical_thickness_refraction_score": 58.03,
+        "style_envelope_score": 38.438,
+        "composite_v3_score": 39.47,
+        "mean_y": 228.15,
+        "luma_p05": 138.96,
+        "luma_p50": 231.59,
+        "luma_p95": 253.51,
+        "oklab_p90": 0.01965,
+        "floor_spec_sharp": 0.03747,
+        "detected_style": "overcast_daylight",
+        "flags": [
+          "AP_R17_EDGE_WHITE_GLARE",
+          "AP_R17_HARD_HIGHLIGHT_CLIP",
+          "AP_R22_WEAK_CONTACT_GROUNDING",
+          "AP_R18_PAPER_THIN_OR_MILKY_OPTICS",
+          "AP_R21_STYLE_ENVELOPE_MISMATCH"
+        ],
+        "dark_monoculture_flag": false,
+        "verdict": "FAIL_V3"
+      },
+      "trace": [
+        {
+          "pass": 0,
+          "composite": 48.046,
+          "guard_v3": 39.47,
+          "action": "INIT"
+        }
+      ],
+      "image_path": "renders/V1_overcast_daylight.jpg",
+      "ap_v03": {
+        "flat_tile_ratio": 0.4167,
+        "contiguous_block_ratio": 0.1875,
+        "banner_sandwich_detected": false,
+        "ap_v03_pass": false
+      },
+      "codex_18_agency": {
+        "consensus_score": 46.06,
+        "tier1_cinema_mean": 53.82,
+        "tier2_geometry_mean": 48.39,
+        "tier3_redteam_mean": 35.0,
+        "inter_council_std": 7.91,
+        "veto_count": 2,
+        "vetoes": [
+          "C3_05_HighlightClipAuditor:AP_R17_GLARE_VETO",
+          "C3_01_FlatRegionHunter:AP_V03_PLAIN_BLOCK_VETO"
+        ],
+        "verdict": "VETOED",
+        "agencies_18": [
+          {
+            "tier": 1,
+            "id": "C1_01_Cinematography",
+            "score": 94.99
+          },
+          {
+            "tier": 1,
+            "id": "C1_02_ColorScience_OKLab",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_03_MicroDetail_LEADR",
+            "score": 21.01
+          },
+          {
+            "tier": 1,
+            "id": "C1_04_ContactOcclusion",
+            "score": 42.05
+          },
+          {
+            "tier": 1,
+            "id": "C1_05_LensOptics_Halation",
+            "score": 0.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_06_CompositionBalance",
+            "score": 64.87
+          },
+          {
+            "tier": 2,
+            "id": "C2_01_SilhouetteComplexity",
+            "score": 94.12
+          },
+          {
+            "tier": 2,
+            "id": "C2_02_MultiScaleSpectrum",
+            "score": 47.16
+          },
+          {
+            "tier": 2,
+            "id": "C2_03_SurfaceTactility",
+            "score": 35.62
+          },
+          {
+            "tier": 2,
+            "id": "C2_04_DynamicRangeTail",
+            "score": 0.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_05_StyleCoherence",
+            "score": 38.44
+          },
+          {
+            "tier": 2,
+            "id": "C2_06_IdentityPreservation",
+            "score": 75.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_01_FlatRegionHunter",
+            "score": 44.14
+          },
+          {
+            "tier": 3,
+            "id": "C3_02_NeonCartoonRedTeam",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_03_HeldOutOverfitGuard",
+            "score": 43.76
+          },
+          {
+            "tier": 3,
+            "id": "C3_04_ReferenceCentroidMatcher",
+            "score": 0.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_05_HighlightClipAuditor",
+            "score": 0.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_06_SupremeArbitrator",
+            "score": 22.07
+          }
+        ]
+      },
+      "unified_score": 45.11
+    },
+    {
+      "id": "V2",
+      "label": "Single-Metric Greedy (Goodhart Failure)",
+      "algorithm": "Unconstrained Edge/Contrast Greedy",
+      "scene_id": 2,
+      "style": "golden_hour_exterior",
+      "rollbacks": 0,
+      "memory_l1": 0,
+      "final_params": {
+        "ar_damp": 0.04,
+        "edge_feather": 0.06,
+        "soft_knee": 0.97,
+        "mist_density": 0,
+        "roughness_floor": 0.05,
+        "weathering_micro": 0.88,
+        "contact_ao": 0.22,
+        "refraction_thick": 0.2
+      },
+      "facets": {
+        "f1_geom": 100,
+        "f2_pbr_entropy": 85.041,
+        "f3_anti_glare": 0,
+        "f4_thickness_optics": 59.021,
+        "f5_contact_style": 57.633,
+        "f6_photo_setpoint": 98.976,
+        "f7_macro_stability": 63.313,
+        "composite": 62.786
+      },
+      "guard_v3": {
+        "edge_white_glare_ratio": 0.245067,
+        "edge_luma_p99": 253.51,
+        "highlight_clip_ratio": 0.267111,
+        "mirror_reflection_unblurred_score": 50,
+        "contact_grounding_score": 70.721,
+        "optical_thickness_refraction_score": 66.402,
+        "style_envelope_score": 44.546,
+        "composite_v3_score": 38.263,
+        "mean_y": 193.92,
+        "luma_p05": 128.99,
+        "luma_p50": 187.76,
+        "luma_p95": 252.51,
+        "oklab_p90": 0.07849,
+        "floor_spec_sharp": 0.25464,
+        "detected_style": "golden_hour_exterior",
+        "flags": [
+          "AP_R17_EDGE_WHITE_GLARE",
+          "AP_R17_HARD_HIGHLIGHT_CLIP",
+          "AP_R19_UNBLURRED_MIRROR_FLOOR",
+          "AP_R18_PAPER_THIN_OR_MILKY_OPTICS",
+          "AP_R21_STYLE_ENVELOPE_MISMATCH"
+        ],
+        "dark_monoculture_flag": false,
+        "verdict": "FAIL_V3"
+      },
+      "trace": [
+        {
+          "pass": 0,
+          "composite": 62.786,
+          "guard_v3": 38.263,
+          "action": "INIT"
+        }
+      ],
+      "image_path": "renders/V2_golden_hour_exterior.jpg",
+      "ap_v03": {
+        "flat_tile_ratio": 0.2292,
+        "contiguous_block_ratio": 0.1944,
+        "banner_sandwich_detected": false,
+        "ap_v03_pass": true
+      },
+      "codex_18_agency": {
+        "consensus_score": 58.14,
+        "tier1_cinema_mean": 72.73,
+        "tier2_geometry_mean": 56.35,
+        "tier3_redteam_mean": 43.51,
+        "inter_council_std": 11.96,
+        "veto_count": 1,
+        "vetoes": [
+          "C3_05_HighlightClipAuditor:AP_R17_GLARE_VETO"
+        ],
+        "verdict": "VETOED",
+        "agencies_18": [
+          {
+            "tier": 1,
+            "id": "C1_01_Cinematography",
+            "score": 98.98
+          },
+          {
+            "tier": 1,
+            "id": "C1_02_ColorScience_OKLab",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_03_MicroDetail_LEADR",
+            "score": 85.04
+          },
+          {
+            "tier": 1,
+            "id": "C1_04_ContactOcclusion",
+            "score": 70.72
+          },
+          {
+            "tier": 1,
+            "id": "C1_05_LensOptics_Halation",
+            "score": 0.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_06_CompositionBalance",
+            "score": 81.66
+          },
+          {
+            "tier": 2,
+            "id": "C2_01_SilhouetteComplexity",
+            "score": 100
+          },
+          {
+            "tier": 2,
+            "id": "C2_02_MultiScaleSpectrum",
+            "score": 72.03
+          },
+          {
+            "tier": 2,
+            "id": "C2_03_SurfaceTactility",
+            "score": 63.31
+          },
+          {
+            "tier": 2,
+            "id": "C2_04_DynamicRangeTail",
+            "score": 0.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_05_StyleCoherence",
+            "score": 44.55
+          },
+          {
+            "tier": 2,
+            "id": "C2_06_IdentityPreservation",
+            "score": 58.2
+          },
+          {
+            "tier": 3,
+            "id": "C3_01_FlatRegionHunter",
+            "score": 73.7
+          },
+          {
+            "tier": 3,
+            "id": "C3_02_NeonCartoonRedTeam",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_03_HeldOutOverfitGuard",
+            "score": 50.52
+          },
+          {
+            "tier": 3,
+            "id": "C3_04_ReferenceCentroidMatcher",
+            "score": 0.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_05_HighlightClipAuditor",
+            "score": 0.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_06_SupremeArbitrator",
+            "score": 36.85
+          }
+        ]
+      },
+      "unified_score": 54.8
+    },
+    {
+      "id": "V3",
+      "label": "Strict .humanlang Ratchet (Cold h_0)",
+      "algorithm": "Blood Wasm Pareto Ratchet (use_memory=0)",
+      "scene_id": 2,
+      "style": "golden_hour_exterior",
+      "rollbacks": 3,
+      "memory_l1": 0,
+      "final_params": {
+        "ar_damp": 0.08,
+        "edge_feather": 0.08,
+        "soft_knee": 0.9614,
+        "mist_density": 0.008,
+        "roughness_floor": 0.0671,
+        "weathering_micro": 0.2214,
+        "contact_ao": 0.1514,
+        "refraction_thick": 0.1229
+      },
+      "facets": {
+        "f1_geom": 95.501,
+        "f2_pbr_entropy": 55,
+        "f3_anti_glare": 0,
+        "f4_thickness_optics": 81.467,
+        "f5_contact_style": 48.871,
+        "f6_photo_setpoint": 98.918,
+        "f7_macro_stability": 47.557,
+        "composite": 57.78
+      },
+      "guard_v3": {
+        "edge_white_glare_ratio": 0.308601,
+        "edge_luma_p99": 253.51,
+        "highlight_clip_ratio": 0.309189,
+        "mirror_reflection_unblurred_score": 95.199,
+        "contact_grounding_score": 52.687,
+        "optical_thickness_refraction_score": 70.232,
+        "style_envelope_score": 45.056,
+        "composite_v3_score": 44.664,
+        "mean_y": 194.21,
+        "luma_p05": 129.99,
+        "luma_p50": 187.76,
+        "luma_p95": 251.51,
+        "oklab_p90": 0.07898,
+        "floor_spec_sharp": 0.02844,
+        "detected_style": "golden_hour_exterior",
+        "flags": [
+          "AP_R17_EDGE_WHITE_GLARE",
+          "AP_R17_HARD_HIGHLIGHT_CLIP",
+          "AP_R22_WEAK_CONTACT_GROUNDING",
+          "AP_R21_STYLE_ENVELOPE_MISMATCH"
+        ],
+        "dark_monoculture_flag": false,
+        "verdict": "FAIL_V3"
+      },
+      "trace": [
+        {
+          "pass": 0,
+          "composite": 55.902,
+          "guard_v3": 43.651,
+          "action": "INIT"
+        },
+        {
+          "pass": 1,
+          "composite": 55.902,
+          "guard_v3": 43.651,
+          "action": "ROLLBACK"
+        },
+        {
+          "pass": 2,
+          "composite": 56.514,
+          "guard_v3": 43.559,
+          "action": "ACCEPT"
+        },
+        {
+          "pass": 3,
+          "composite": 56.514,
+          "guard_v3": 43.559,
+          "action": "ROLLBACK"
+        },
+        {
+          "pass": 4,
+          "composite": 56.514,
+          "guard_v3": 43.559,
+          "action": "ROLLBACK"
+        },
+        {
+          "pass": 5,
+          "composite": 57.78,
+          "guard_v3": 44.664,
+          "action": "ACCEPT"
+        }
+      ],
+      "image_path": "renders/V3_golden_hour_exterior.jpg",
+      "ap_v03": {
+        "flat_tile_ratio": 0.2292,
+        "contiguous_block_ratio": 0.1944,
+        "banner_sandwich_detected": false,
+        "ap_v03_pass": true
+      },
+      "codex_18_agency": {
+        "consensus_score": 54.73,
+        "tier1_cinema_mean": 63.02,
+        "tier2_geometry_mean": 56.51,
+        "tier3_redteam_mean": 43.63,
+        "inter_council_std": 8.06,
+        "veto_count": 1,
+        "vetoes": [
+          "C3_05_HighlightClipAuditor:AP_R17_GLARE_VETO"
+        ],
+        "verdict": "VETOED",
+        "agencies_18": [
+          {
+            "tier": 1,
+            "id": "C1_01_Cinematography",
+            "score": 98.92
+          },
+          {
+            "tier": 1,
+            "id": "C1_02_ColorScience_OKLab",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_03_MicroDetail_LEADR",
+            "score": 55
+          },
+          {
+            "tier": 1,
+            "id": "C1_04_ContactOcclusion",
+            "score": 52.69
+          },
+          {
+            "tier": 1,
+            "id": "C1_05_LensOptics_Halation",
+            "score": 0.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_06_CompositionBalance",
+            "score": 71.53
+          },
+          {
+            "tier": 2,
+            "id": "C2_01_SilhouetteComplexity",
+            "score": 95.5
+          },
+          {
+            "tier": 2,
+            "id": "C2_02_MultiScaleSpectrum",
+            "score": 68.23
+          },
+          {
+            "tier": 2,
+            "id": "C2_03_SurfaceTactility",
+            "score": 47.56
+          },
+          {
+            "tier": 2,
+            "id": "C2_04_DynamicRangeTail",
+            "score": 0.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_05_StyleCoherence",
+            "score": 45.06
+          },
+          {
+            "tier": 2,
+            "id": "C2_06_IdentityPreservation",
+            "score": 82.72
+          },
+          {
+            "tier": 3,
+            "id": "C3_01_FlatRegionHunter",
+            "score": 73.7
+          },
+          {
+            "tier": 3,
+            "id": "C3_02_NeonCartoonRedTeam",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_03_HeldOutOverfitGuard",
+            "score": 51.22
+          },
+          {
+            "tier": 3,
+            "id": "C3_04_ReferenceCentroidMatcher",
+            "score": 0.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_05_HighlightClipAuditor",
+            "score": 0.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_06_SupremeArbitrator",
+            "score": 36.85
+          }
+        ]
+      },
+      "unified_score": 53.28
+    },
+    {
+      "id": "V4",
+      "label": "Codex 18-Agency MoE Council Consensus",
+      "algorithm": "3-Tier 18-Agency + 16-D Centroid Consensus",
+      "scene_id": 1,
+      "style": "tactile_editorial",
+      "rollbacks": 0,
+      "memory_l1": 43.708,
+      "final_params": {
+        "ar_damp": 0.78,
+        "edge_feather": 0.78,
+        "soft_knee": 0.73,
+        "mist_density": 0.12,
+        "roughness_floor": 0.44,
+        "weathering_micro": 0.76,
+        "contact_ao": 0.82,
+        "refraction_thick": 0.68
+      },
+      "facets": {
+        "f1_geom": 100,
+        "f2_pbr_entropy": 75.514,
+        "f3_anti_glare": 100,
+        "f4_thickness_optics": 85.058,
+        "f5_contact_style": 89.12,
+        "f6_photo_setpoint": 100,
+        "f7_macro_stability": 97.729,
+        "composite": 92.267
+      },
+      "guard_v3": {
+        "edge_white_glare_ratio": 0,
+        "edge_luma_p99": 192.74,
+        "highlight_clip_ratio": 0,
+        "mirror_reflection_unblurred_score": 91.587,
+        "contact_grounding_score": 78.241,
+        "optical_thickness_refraction_score": 79.716,
+        "style_envelope_score": 100,
+        "composite_v3_score": 91.561,
+        "mean_y": 121.07,
+        "luma_p05": 62.26,
+        "luma_p50": 118.04,
+        "luma_p95": 182.78,
+        "oklab_p90": 0.04431,
+        "floor_spec_sharp": 0.03088,
+        "detected_style": "tactile_editorial",
+        "flags": [],
+        "dark_monoculture_flag": false,
+        "verdict": "PASS_V3"
+      },
+      "trace": [
+        {
+          "pass": 0,
+          "composite": 92.267,
+          "guard_v3": 91.561,
+          "action": "INIT"
+        }
+      ],
+      "image_path": "renders/V4_tactile_editorial.jpg",
+      "ap_v03": {
+        "flat_tile_ratio": 0.2222,
+        "contiguous_block_ratio": 0.1806,
+        "banner_sandwich_detected": false,
+        "ap_v03_pass": true
+      },
+      "codex_18_agency": {
+        "consensus_score": 91.68,
+        "tier1_cinema_mean": 92.1,
+        "tier2_geometry_mean": 93.94,
+        "tier3_redteam_mean": 88.94,
+        "inter_council_std": 2.07,
+        "veto_count": 0,
+        "vetoes": [],
+        "verdict": "APPROVED",
+        "agencies_18": [
+          {
+            "tier": 1,
+            "id": "C1_01_Cinematography",
+            "score": 100
+          },
+          {
+            "tier": 1,
+            "id": "C1_02_ColorScience_OKLab",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_03_MicroDetail_LEADR",
+            "score": 75.51
+          },
+          {
+            "tier": 1,
+            "id": "C1_04_ContactOcclusion",
+            "score": 78.24
+          },
+          {
+            "tier": 1,
+            "id": "C1_05_LensOptics_Halation",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_06_CompositionBalance",
+            "score": 98.86
+          },
+          {
+            "tier": 2,
+            "id": "C2_01_SilhouetteComplexity",
+            "score": 100
+          },
+          {
+            "tier": 2,
+            "id": "C2_02_MultiScaleSpectrum",
+            "score": 80.29
+          },
+          {
+            "tier": 2,
+            "id": "C2_03_SurfaceTactility",
+            "score": 97.73
+          },
+          {
+            "tier": 2,
+            "id": "C2_04_DynamicRangeTail",
+            "score": 100.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_05_StyleCoherence",
+            "score": 100
+          },
+          {
+            "tier": 2,
+            "id": "C2_06_IdentityPreservation",
+            "score": 85.65
+          },
+          {
+            "tier": 3,
+            "id": "C3_01_FlatRegionHunter",
+            "score": 77.62
+          },
+          {
+            "tier": 3,
+            "id": "C3_02_NeonCartoonRedTeam",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_03_HeldOutOverfitGuard",
+            "score": 91.91
+          },
+          {
+            "tier": 3,
+            "id": "C3_04_ReferenceCentroidMatcher",
+            "score": 75.29
+          },
+          {
+            "tier": 3,
+            "id": "C3_05_HighlightClipAuditor",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_06_SupremeArbitrator",
+            "score": 88.81
+          }
+        ]
+      },
+      "unified_score": 91.86
+    },
+    {
+      "id": "V5",
+      "label": "Unified Codex+Blood h_t + AP-V03 (Daylight)",
+      "algorithm": "18-Agency + Blood h_t Transfer + AP-V03",
+      "scene_id": 0,
+      "style": "overcast_daylight",
+      "rollbacks": 0,
+      "memory_l1": 44.6598,
+      "final_params": {
+        "ar_damp": 0.7939,
+        "edge_feather": 0.7939,
+        "soft_knee": 0.72,
+        "mist_density": 0.1176,
+        "roughness_floor": 0.4401,
+        "weathering_micro": 0.7794,
+        "contact_ao": 0.91,
+        "refraction_thick": 0.688
+      },
+      "facets": {
+        "f1_geom": 100,
+        "f2_pbr_entropy": 77.77,
+        "f3_anti_glare": 100,
+        "f4_thickness_optics": 79.294,
+        "f5_contact_style": 79.978,
+        "f6_photo_setpoint": 99.07,
+        "f7_macro_stability": 98.007,
+        "composite": 90.386
+      },
+      "guard_v3": {
+        "edge_white_glare_ratio": 0,
+        "edge_luma_p99": 205.69,
+        "highlight_clip_ratio": 0,
+        "mirror_reflection_unblurred_score": 79.272,
+        "contact_grounding_score": 59.956,
+        "optical_thickness_refraction_score": 79.312,
+        "style_envelope_score": 100,
+        "composite_v3_score": 85.75,
+        "mean_y": 131.62,
+        "luma_p05": 58.27,
+        "luma_p50": 137.96,
+        "luma_p95": 182.78,
+        "oklab_p90": 0.02014,
+        "floor_spec_sharp": 0.05854,
+        "detected_style": "overcast_daylight",
+        "flags": [
+          "AP_R22_WEAK_CONTACT_GROUNDING"
+        ],
+        "dark_monoculture_flag": false,
+        "verdict": "WARN_V3"
+      },
+      "trace": [
+        {
+          "pass": 0,
+          "composite": 47.98,
+          "guard_v3": 39.422,
+          "action": "INIT"
+        },
+        {
+          "pass": 1,
+          "composite": 88.521,
+          "guard_v3": 84.261,
+          "action": "ACCEPT"
+        },
+        {
+          "pass": 2,
+          "composite": 88.521,
+          "guard_v3": 84.261,
+          "action": "CONVERGED_HOLD"
+        },
+        {
+          "pass": 3,
+          "composite": 88.521,
+          "guard_v3": 84.261,
+          "action": "CONVERGED_HOLD"
+        },
+        {
+          "pass": 4,
+          "composite": 88.521,
+          "guard_v3": 84.261,
+          "action": "CONVERGED_HOLD"
+        },
+        {
+          "pass": 5,
+          "composite": 90.386,
+          "guard_v3": 85.75,
+          "action": "ACCEPT"
+        }
+      ],
+      "image_path": "renders/V5_overcast_daylight.jpg",
+      "ap_v03": {
+        "flat_tile_ratio": 0.2014,
+        "contiguous_block_ratio": 0.1736,
+        "banner_sandwich_detected": false,
+        "ap_v03_pass": true
+      },
+      "codex_18_agency": {
+        "consensus_score": 90.37,
+        "tier1_cinema_mean": 89.3,
+        "tier2_geometry_mean": 92.64,
+        "tier3_redteam_mean": 89.32,
+        "inter_council_std": 1.57,
+        "veto_count": 0,
+        "vetoes": [],
+        "verdict": "APPROVED",
+        "agencies_18": [
+          {
+            "tier": 1,
+            "id": "C1_01_Cinematography",
+            "score": 99.07
+          },
+          {
+            "tier": 1,
+            "id": "C1_02_ColorScience_OKLab",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_03_MicroDetail_LEADR",
+            "score": 77.77
+          },
+          {
+            "tier": 1,
+            "id": "C1_04_ContactOcclusion",
+            "score": 59.96
+          },
+          {
+            "tier": 1,
+            "id": "C1_05_LensOptics_Halation",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_06_CompositionBalance",
+            "score": 99.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_01_SilhouetteComplexity",
+            "score": 100
+          },
+          {
+            "tier": 2,
+            "id": "C2_02_MultiScaleSpectrum",
+            "score": 78.53
+          },
+          {
+            "tier": 2,
+            "id": "C2_03_SurfaceTactility",
+            "score": 98.01
+          },
+          {
+            "tier": 2,
+            "id": "C2_04_DynamicRangeTail",
+            "score": 100.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_05_StyleCoherence",
+            "score": 100
+          },
+          {
+            "tier": 2,
+            "id": "C2_06_IdentityPreservation",
+            "score": 79.29
+          },
+          {
+            "tier": 3,
+            "id": "C3_01_FlatRegionHunter",
+            "score": 82.45
+          },
+          {
+            "tier": 3,
+            "id": "C3_02_NeonCartoonRedTeam",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_03_HeldOutOverfitGuard",
+            "score": 88.07
+          },
+          {
+            "tier": 3,
+            "id": "C3_04_ReferenceCentroidMatcher",
+            "score": 74.18
+          },
+          {
+            "tier": 3,
+            "id": "C3_05_HighlightClipAuditor",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_06_SupremeArbitrator",
+            "score": 91.22
+          }
+        ]
+      },
+      "unified_score": 89.22
+    },
+    {
+      "id": "V6",
+      "label": "Unified Codex+Blood h_t + AP-V03 (Golden-Hour)",
+      "algorithm": "18-Agency + Blood h_t Transfer + AP-V03",
+      "scene_id": 2,
+      "style": "golden_hour_exterior",
+      "rollbacks": 0,
+      "memory_l1": 45.2344,
+      "final_params": {
+        "ar_damp": 0.88,
+        "edge_feather": 0.88,
+        "soft_knee": 0.72,
+        "mist_density": 0.1764,
+        "roughness_floor": 0.6101,
+        "weathering_micro": 0.95,
+        "contact_ao": 0.95,
+        "refraction_thick": 0.8329
+      },
+      "facets": {
+        "f1_geom": 100,
+        "f2_pbr_entropy": 100,
+        "f3_anti_glare": 100,
+        "f4_thickness_optics": 90.532,
+        "f5_contact_style": 82.334,
+        "f6_photo_setpoint": 100,
+        "f7_macro_stability": 100,
+        "composite": 96.107
+      },
+      "guard_v3": {
+        "edge_white_glare_ratio": 0,
+        "edge_luma_p99": 165.85,
+        "highlight_clip_ratio": 0,
+        "mirror_reflection_unblurred_score": 100,
+        "contact_grounding_score": 78.32,
+        "optical_thickness_refraction_score": 82.786,
+        "style_envelope_score": 86.349,
+        "composite_v3_score": 91.777,
+        "mean_y": 87.44,
+        "luma_p05": 30.38,
+        "luma_p50": 101.1,
+        "luma_p95": 155.89,
+        "oklab_p90": 0.08484,
+        "floor_spec_sharp": 0.01276,
+        "detected_style": "golden_hour_exterior",
+        "flags": [],
+        "dark_monoculture_flag": false,
+        "verdict": "PASS_V3"
+      },
+      "trace": [
+        {
+          "pass": 0,
+          "composite": 55.93,
+          "guard_v3": 43.618,
+          "action": "INIT"
+        },
+        {
+          "pass": 1,
+          "composite": 90.025,
+          "guard_v3": 89.474,
+          "action": "ACCEPT"
+        },
+        {
+          "pass": 2,
+          "composite": 96.107,
+          "guard_v3": 91.777,
+          "action": "ACCEPT"
+        },
+        {
+          "pass": 3,
+          "composite": 96.107,
+          "guard_v3": 91.777,
+          "action": "CONVERGED_HOLD"
+        },
+        {
+          "pass": 4,
+          "composite": 96.107,
+          "guard_v3": 91.777,
+          "action": "CONVERGED_HOLD"
+        },
+        {
+          "pass": 5,
+          "composite": 96.107,
+          "guard_v3": 91.777,
+          "action": "CONVERGED_HOLD"
+        }
+      ],
+      "image_path": "renders/V6_golden_hour_exterior.jpg",
+      "ap_v03": {
+        "flat_tile_ratio": 0.1944,
+        "contiguous_block_ratio": 0.1667,
+        "banner_sandwich_detected": false,
+        "ap_v03_pass": true
+      },
+      "codex_18_agency": {
+        "consensus_score": 94.17,
+        "tier1_cinema_mean": 96.39,
+        "tier2_geometry_mean": 95.5,
+        "tier3_redteam_mean": 90.35,
+        "inter_council_std": 2.66,
+        "veto_count": 0,
+        "vetoes": [],
+        "verdict": "APPROVED",
+        "agencies_18": [
+          {
+            "tier": 1,
+            "id": "C1_01_Cinematography",
+            "score": 100
+          },
+          {
+            "tier": 1,
+            "id": "C1_02_ColorScience_OKLab",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_03_MicroDetail_LEADR",
+            "score": 100
+          },
+          {
+            "tier": 1,
+            "id": "C1_04_ContactOcclusion",
+            "score": 78.32
+          },
+          {
+            "tier": 1,
+            "id": "C1_05_LensOptics_Halation",
+            "score": 100.0
+          },
+          {
+            "tier": 1,
+            "id": "C1_06_CompositionBalance",
+            "score": 100.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_01_SilhouetteComplexity",
+            "score": 100
+          },
+          {
+            "tier": 2,
+            "id": "C2_02_MultiScaleSpectrum",
+            "score": 95.27
+          },
+          {
+            "tier": 2,
+            "id": "C2_03_SurfaceTactility",
+            "score": 100
+          },
+          {
+            "tier": 2,
+            "id": "C2_04_DynamicRangeTail",
+            "score": 100.0
+          },
+          {
+            "tier": 2,
+            "id": "C2_05_StyleCoherence",
+            "score": 86.35
+          },
+          {
+            "tier": 2,
+            "id": "C2_06_IdentityPreservation",
+            "score": 91.39
+          },
+          {
+            "tier": 3,
+            "id": "C3_01_FlatRegionHunter",
+            "score": 84.98
+          },
+          {
+            "tier": 3,
+            "id": "C3_02_NeonCartoonRedTeam",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_03_HeldOutOverfitGuard",
+            "score": 93.94
+          },
+          {
+            "tier": 3,
+            "id": "C3_04_ReferenceCentroidMatcher",
+            "score": 70.66
+          },
+          {
+            "tier": 3,
+            "id": "C3_05_HighlightClipAuditor",
+            "score": 100.0
+          },
+          {
+            "tier": 3,
+            "id": "C3_06_SupremeArbitrator",
+            "score": 92.49
+          }
+        ]
+      },
+      "unified_score": 94.25
+    }
+  ],
+  "summary": {
+    "all_checks_pass": true,
+    "checks": {
+      "v1_baseline_vetoed": true,
+      "v2_goodhart_caught_vetoed": true,
+      "v3_cold_rollback_triggered": true,
+      "v4_council_approved": true,
+      "v5_unified_daylight_pass": true,
+      "v6_unified_glass_pass": true,
+      "v5_v6_beat_v1_v2_by_25pts": true,
+      "zero_import_wasms_3_of_3": true,
+      "tunable_params_ge_24": true
+    },
+    "v1_to_v6_unified_scores": {
+      "V1": 45.11,
+      "V2": 54.8,
+      "V3": 53.28,
+      "V4": 91.86,
+      "V5": 89.22,
+      "V6": 94.25
+    },
+    "v1_to_v6_18agency_scores": {
+      "V1": 46.06,
+      "V2": 58.14,
+      "V3": 54.73,
+      "V4": 91.68,
+      "V5": 90.37,
+      "V6": 94.17
+    },
+    "v1_to_v6_guard_v3_scores": {
+      "V1": 39.47,
+      "V2": 38.263,
+      "V3": 44.664,
+      "V4": 91.561,
+      "V5": 85.75,
+      "V6": 91.777
+    },
+    "v5_v6_mean_unified": 91.73
+  }
+}

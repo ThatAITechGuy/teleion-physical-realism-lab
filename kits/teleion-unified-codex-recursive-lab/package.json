@@ -1,0 +1,11 @@
+{
+  "name": "teleion-unified-codex-recursive-lab",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Unified Codex 3-Tier 18-Agency MoE Council + Pure-Blood Wasm recursive/recurrent 3D realism 6-variation comparison lab with AP-V03 anti-plain-block gate and 26-parameter workbench.",
+  "scripts": {
+    "selftest": "python3 run_parameterized_variation_sweep.py --self-test",
+    "sweep": "python3 run_parameterized_variation_sweep.py"
+  }
+}
