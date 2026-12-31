@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Optics before and after</title><style>body{margin:0;background:#23262a;color:#fff;font:16px/1.4 system-ui,sans-serif;overflow:hidden}canvas{display:block}#ui{position:fixed;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;min-height:44px;padding:0 16px;border:0;border-radius:4px;background:#ece7db;color:#16181b;cursor:pointer}button[aria-pressed=true]{background:#e8a33d}</style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script><div id="ui"><button id="b" aria-pressed="true">Optics on</button></div>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {createWinningPostProcessing, createMicroNormalTexture} from './three/cinema.js';
+import {attachCinemaAtmosphereARv3} from './three/atmosphere.js';
+const r = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true}); r.toneMapping = THREE.AgXToneMapping; r.shadowMap.enabled = true; document.body.prepend(r.domElement);
+const cam = new THREE.PerspectiveCamera(32, 1, .1, 60), o = new OrbitControls(cam, r.domElement); cam.position.set(3.4, 1.7, 3.8); o.target.set(0, .8, 0);
+const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture, model = (await new GLTFLoader().loadAsync('three/turret.glb')).scene;
+function build() {
+  const s = new THREE.Scene(); s.environment = env; s.environmentIntensity = .8; s.background = new THREE.Color(0x4a4f55);
+  const sun = new THREE.DirectionalLight(0xffd9a8, 6); sun.position.set(-4, 3.2, -3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; s.add(sun);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(20, 64), new THREE.MeshStandardMaterial({color: 0x55524d, roughness: .55, normalMap: createMicroNormalTexture(512, 12)})); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+  const g = model.clone(true); g.traverse(x => { if (x.isMesh) { x.castShadow = x.receiveShadow = true; x.material = x.material.clone(); } });
+  const box = new THREE.Box3().setFromObject(g), z = box.getSize(new THREE.Vector3()); g.scale.setScalar(2 / Math.max(z.x, z.y, z.z)); box.setFromObject(g); g.position.y -= box.min.y; s.add(g); return s;
+}
+const plain = build(), fine = build(), post = createWinningPostProcessing(r, fine, cam, innerWidth, innerHeight);
+const air = attachCinemaAtmosphereARv3({scene: fine, camera: cam, composer: post.composer, width: innerWidth, height: innerHeight, depthTexture: post.gtaoPass.depthTarget.depthTexture, sunDirection: new THREE.Vector3(-4, 3.2, -3).normalize()});
+let on = location.hash !== '#off'; const b = document.getElementById('b'), label = () => { b.textContent = on ? 'Optics on' : 'Optics off'; b.setAttribute('aria-pressed', on); }; b.onclick = () => { on = !on; label(); }; label();
+const fit = () => { r.setSize(innerWidth, innerHeight); post.setSize(innerWidth, innerHeight); air.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
+r.setAnimationLoop(() => { o.update(); if (on) { air.syncCamera(cam); post.composer.render(); } else r.render(plain, cam); });
+</script></html>

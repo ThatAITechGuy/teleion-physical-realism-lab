@@ -1,0 +1,172 @@
+{
+ "schema_id": "teleion.rating_dimensions.v2",
+ "updated_utc": "2026-12-31",
+ "rule": "No evidence, no score. A missing score is shown as missing, never as zero and never as a guess.",
+ "evidence": {
+  "measured": {
+   "margin": 3,
+   "means": "A script produced the number and the receipt is stored"
+  },
+  "reviewed": {
+   "margin": 10,
+   "means": "A named reviewer scored it against the anchors"
+  },
+  "claimed": {
+   "margin": 25,
+   "means": "The owner or an earlier index stated it"
+  }
+ },
+ "ranking": "Each item is ranked by the weighted average of (score minus evidence margin) over the dimensions that were scored. An item is ranked only when scored dimensions cover at least 60% of its pipeline's weight. Otherwise it is listed as provisional.",
+ "min_coverage": 0.6,
+ "new_dimensions": [
+  {
+   "id": "image_realism",
+   "label": "Image realism",
+   "question": "Do light, highlights, contact shadows and colour behave like a photograph?",
+   "how": "Guard v3 composite. It reads pixel statistics only, so it cannot see wrong scale or anatomy.",
+   "anchors": {
+    "50": "Obvious CG: clipped highlights, floating objects",
+    "75": "Convincing at a glance",
+    "90": "Holds up at full size"
+   }
+  },
+  {
+   "id": "scale_and_anatomy",
+   "label": "Scale and anatomy",
+   "question": "Is everything the size and shape it claims to be?",
+   "how": "Reviewer checks stated size, limb and part counts, and scale cues",
+   "anchors": {
+    "50": "Reads as the wrong size or has wrong parts",
+    "75": "Small errors",
+    "90": "A specialist finds nothing wrong"
+   }
+  },
+  {
+   "id": "physics_accuracy",
+   "label": "Physics accuracy",
+   "question": "How far is the motion from the known answer?",
+   "how": "Worst relative error against a closed-form or reference solution at 60 Hz",
+   "anchors": {
+    "30": "25% error",
+    "60": "10% error",
+    "75": "5% error",
+    "90": "1% error",
+    "98": "0.1% error"
+   }
+  },
+  {
+   "id": "simulation_stability",
+   "label": "Simulation stability",
+   "question": "Does the same input give the same result on every machine?",
+   "how": "Spread of the same measurement across 30, 60 and 144 Hz, using the physics accuracy error scale",
+   "anchors": {
+    "30": "25% spread",
+    "75": "5% spread",
+    "98": "0.1% spread"
+   }
+  },
+  {
+   "id": "motion_quality",
+   "label": "Motion quality",
+   "question": "Does movement have weight?",
+   "how": "Foot slide, jerk and contact timing from a captured clip, plus review",
+   "anchors": {
+    "50": "Sliding or floating",
+    "75": "Believable",
+    "90": "Weight and intent are clear"
+   }
+  },
+  {
+   "id": "interaction_depth",
+   "label": "Interaction depth",
+   "question": "How many systems really affect each other?",
+   "how": "Count of tested cause-and-effect pairs in the running build",
+   "anchors": {
+    "50": "Two or three pairs",
+    "75": "Six pairs",
+    "90": "Ten or more, with outcomes players discover"
+   }
+  },
+  {
+   "id": "performance",
+   "label": "Performance",
+   "question": "Does it stay smooth on ordinary hardware?",
+   "how": "95th-percentile frame time on a named machine and resolution",
+   "anchors": {
+    "50": "33 ms",
+    "75": "16.7 ms",
+    "90": "8 ms"
+   }
+  },
+  {
+   "id": "completeness",
+   "label": "Completeness",
+   "question": "Can a stranger get from start to finish?",
+   "how": "Recorded playthrough or run from a clean start",
+   "anchors": {
+    "50": "Works, but has no ending",
+    "75": "Finishes with help",
+    "90": "Finishes unaided"
+   }
+  }
+ ],
+ "kept_from_v1": [
+  "source_confidence",
+  "production_maturity",
+  "agent_usability",
+  "token_efficiency",
+  "visual_impact",
+  "reproducibility",
+  "license_freedom",
+  "maintenance_velocity",
+  "cost_savings",
+  "novelty_beyond_search"
+ ],
+ "pipelines": {
+  "image": {
+   "image_realism": 40,
+   "scale_and_anatomy": 35,
+   "visual_impact": 25
+  },
+  "video": {
+   "image_realism": 25,
+   "motion_quality": 30,
+   "scale_and_anatomy": 20,
+   "visual_impact": 25
+  },
+  "game": {
+   "completeness": 25,
+   "interaction_depth": 20,
+   "physics_accuracy": 10,
+   "simulation_stability": 15,
+   "performance": 15,
+   "visual_impact": 15
+  },
+  "simulation": {
+   "physics_accuracy": 40,
+   "simulation_stability": 25,
+   "reproducibility": 20,
+   "performance": 15
+  },
+  "tool": {
+   "reproducibility": 25,
+   "source_confidence": 20,
+   "agent_usability": 20,
+   "production_maturity": 20,
+   "license_freedom": 15
+  },
+  "intel_bit": {
+   "source_confidence": 40,
+   "reproducibility": 25,
+   "novelty_beyond_search": 20,
+   "token_efficiency": 15
+  },
+  "submission": {
+   "completeness": 30,
+   "visual_impact": 20,
+   "novelty_beyond_search": 20,
+   "reproducibility": 15,
+   "source_confidence": 15
+  }
+ }
+}

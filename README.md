@@ -8,14 +8,35 @@ Tools and rules for making real-time 3D look less like computer graphics.
 |---|---|
 | `guard_v3` | Scores a render from 0 to 100 and names what looks wrong: white edge glare, clipped highlights, mirror-like floors, paper-thin glass, objects that float |
 | `optics` | JavaScript helpers for thick glass, glare, lens angles and highlight roll-off |
+| `three` | Drop-in Three.js r188 modules: contact shadows, film finish, softer edge highlights and height fog |
+| `rating` | Scoring dimensions with an evidence label for every number, and a script that measures how a jump changes with frame rate |
 | `PLAYBOOK.md` | Six rules behind the checks, with thresholds and shader code |
 
 ## Try it
+
+[Open the before and after demo](https://thataitechguy.github.io/teleion-physical-realism-lab/demo.html). To run everything yourself:
 
 ```bash
 pip install numpy pillow
 npm test
 python3 guard_v3/guard_v3_physical_realism.py --image your-render.png
+python3 rating/jump.py
+```
+
+To add the optics to your own scene:
+
+```js
+import { createWinningPostProcessing } from './three/cinema.js';
+import { attachCinemaAtmosphereARv3 } from './three/atmosphere.js';
+
+const post = createWinningPostProcessing(renderer, scene, camera, width, height);
+const air = attachCinemaAtmosphereARv3({
+  scene, camera, composer: post.composer, width, height,
+  depthTexture: post.gtaoPass.depthTarget.depthTexture,
+});
+// each frame
+air.syncCamera(camera);
+post.composer.render();
 ```
 
 You need Node 20 or newer and Python 3.10 or newer.

@@ -9,6 +9,6 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node optics/check.mjs && python3 guard_v3/guard_v3_physical_realism.py --self-test"
+    "test": "node optics/check.mjs && python3 guard_v3/guard_v3_physical_realism.py --self-test && python3 rating/jump.py"
   }
 }
