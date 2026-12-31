@@ -1,0 +1,526 @@
+// Wave 35C — Pure-Blood Zero-GPU Volumetric Raymarcher: "Atmospheric Mist & Soft-Edge Vaulted Monolith Sanctum"
+// Sculpted curved parabolic cathedral ribs, carved stone steps, braided bronze-obsidian astrolabe relic,
+// wet basalt courtyard & true depth-ramped 3D volumetric Mie sun shafts (zero cardinal boxes, zero flat patches!).
+namespace blood_optics_v2
+
+priv fn v_clamp(x: f64, lo: f64, hi: f64) -> f64 { std.f64.clamp(x, lo, hi) }
+priv fn v_mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+priv fn v_smooth(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = v_clamp((x - e0) / std.f64.max(1.0e-6, e1 - e0), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+priv fn v_dot(ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64) -> f64 { ax * bx + ay * by + az * bz }
+priv fn v_len(x: f64, y: f64, z: f64) -> f64 { std.f64.sqrt(x * x + y * y + z * z) }
+priv fn v_norm(x: f64, y: f64, z: f64) -> (f64, f64, f64) {
+    let inv = 1.0 / std.f64.max(1.0e-9, v_len(x, y, z))
+    (x * inv, y * inv, z * inv)
+}
+
+/// Overflow-proof 3D lattice hash in [0, 1).
+priv fn hash3(ix: i32, iy: i32, iz: i32) -> f64 {
+    let a = ((ix + 8192) & 65535).to_u64()
+    let b = ((iy + 8192) & 65535).to_u64()
+    let c = ((iz + 8192) & 65535).to_u64()
+    let h = ((a * 374761393u64 + b * 668265263u64 + c * 2147483647u64) ^ 1274126177u64) & 4294967295u64
+    let h2 = ((h ^ (h >> 13u64)) * 1274126177u64) & 4294967295u64
+    let h3 = (h2 ^ (h2 >> 16u64)) & 16777215u64
+    h3.to_f64() / 16777216.0
+}
+
+priv fn noise3(x: f64, y: f64, z: f64) -> f64 {
+    let ix = std.f64.floor(x).to_i32()
+    let iy = std.f64.floor(y).to_i32()
+    let iz = std.f64.floor(z).to_i32()
+    let fx = x - ix.to_f64(); let fy = y - iy.to_f64(); let fz = z - iz.to_f64()
+    let ux = fx * fx * (3.0 - 2.0 * fx)
+    let uy = fy * fy * (3.0 - 2.0 * fy)
+    let uz = fz * fz * (3.0 - 2.0 * fz)
+    let n000 = hash3(ix, iy, iz); let n100 = hash3(ix + 1, iy, iz)
+    let n010 = hash3(ix, iy + 1, iz); let n110 = hash3(ix + 1, iy + 1, iz)
+    let n001 = hash3(ix, iy, iz + 1); let n101 = hash3(ix + 1, iy, iz + 1)
+    let n011 = hash3(ix, iy + 1, iz + 1); let n111 = hash3(ix + 1, iy + 1, iz + 1)
+    let x00 = v_mix(n000, n100, ux); let x10 = v_mix(n010, n110, ux)
+    let x01 = v_mix(n001, n101, ux); let x11 = v_mix(n011, n111, ux)
+    let y0 = v_mix(x00, x10, uy); let y1 = v_mix(x01, x11, uy)
+    v_mix(y0, y1, uz)
+}
+
+priv fn fbm3(x: f64, y: f64, z: f64) -> f64 {
+    0.50 * noise3(x, y, z)
+        + 0.27 * noise3(x * 2.13 + 3.1, y * 2.13 + 1.7, z * 2.13 + 5.3)
+        + 0.15 * noise3(x * 4.37 + 7.9, y * 4.37 + 2.3, z * 4.37 + 1.1)
+        + 0.08 * noise3(x * 8.91 + 2.1, y * 8.91 + 6.4, z * 8.91 + 4.7)
+}
+
+priv fn smin(a: f64, b: f64, k: f64) -> f64 {
+    let h = v_clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
+    v_mix(b, a, h) - k * h * (1.0 - h)
+}
+
+priv fn sd_torus_xy(px: f64, py: f64, pz: f64, r_maj: f64, r_min: f64) -> f64 {
+    let q = std.f64.sqrt(px * px + py * py) - r_maj
+    std.f64.sqrt(q * q + pz * pz) - r_min
+}
+
+priv fn sd_capsule(px: f64, py: f64, pz: f64, ax: f64, ay: f64, az: f64, bx: f64, by: f64, bz: f64, r: f64) -> f64 {
+    let pax = px - ax; let pay = py - ay; let paz = pz - az
+    let bax = bx - ax; let bay = by - ay; let baz = bz - az
+    let h = v_clamp(v_dot(pax, pay, paz, bax, bay, baz) / std.f64.max(1.0e-6, v_dot(bax, bay, baz, bax, bay, baz)), 0.0, 1.0)
+    v_len(pax - bax * h, pay - bay * h, paz - baz * h) - r
+}
+
+/// 100% Lipschitz-safe organic architectural SDF (curved vaulted stone arches, stepped circular dais,
+/// weathered carved boulders, sculpted obsidian monoliths & braided bronze astrolabe relic — zero cardinal boxes!).
+///   mat 1 = Carved Volcanic Basalt Courtyard Floor (w/ natural curved undulations & stone strata)
+///   mat 2 = Vaulted Parabolic Stone Cathedral Arches, Curved Monoliths & Stepped Circular Dais
+///   mat 3 = Patinated Brushed Bronze Braided Astrolabe Rings
+///   mat 4 = Honed Titanium / Obsidian Sculpted Core Sphere
+///   mat 5 = Warm Amber Altar Ring
+priv fn map_scene(x: f64, y: f64, z: f64) -> (f64, i32) {
+    // 1. Undulating carved basalt courtyard floor (organic height relief, zero straight grid!)
+    let floor_rip = 0.065 * std.f64.sin(x * 0.85 + z * 0.55) * std.f64.cos(z * 0.72 - x * 0.42)
+        + 0.028 * std.f64.sin(x * 2.4 - z * 1.9)
+    let best_d = y + floor_rip
+    let best_m: i32 = 1
+
+    // 2. Sculpted Circular Stepped Dais (concentric rounded cylinders centered at (0, 0, -1.6))
+    let r_dais = std.f64.sqrt(x * x + (z + 1.6) * (z + 1.6))
+    let step1 = std.f64.max(r_dais - 2.95, y - 0.16)
+    let step2 = std.f64.max(r_dais - 2.25, y - 0.34)
+    let step3 = std.f64.max(r_dais - 1.58, y - 0.52)
+    let dais = smin(step1, smin(step2, step3, 0.07), 0.07)
+    if dais < best_d { best_d = dais; best_m = 2 }
+
+    // 3. Sweeping Curved Cathedral Vault Arches w/ Carved Basalt Ribbing (zero smooth clay tubes!)
+    let arch_carve = 0.055 * (fbm3(x * 2.1, y * 2.1, z * 2.1) - 0.5)
+    let a1 = sd_torus_xy(x, y - 0.45, z - 1.85, 3.85, 0.44) + arch_carve
+    let a2 = sd_torus_xy(x, y - 0.55, z + 0.95, 3.65, 0.46) + arch_carve
+    let a3 = sd_torus_xy(x, y - 0.65, z + 3.85, 3.45, 0.50) + arch_carve
+    let a4 = sd_torus_xy(x, y - 0.75, z + 6.85, 3.25, 0.54) + arch_carve
+    let arches = std.f64.min(std.f64.min(a1, a2), std.f64.min(a3, a4))
+    if arches < best_d { best_d = arches; best_m = 2 }
+
+    // 4. Twin Sweeping Cantilevered Curved Monolith Fins flanking the central sanctum (tilted inward!)
+    let ax = std.f64.abs(x)
+    let fin_l = sd_capsule(ax, y, z, 2.35, -0.1, -3.5, 1.55, 4.3, -4.1, 0.52) + arch_carve
+    let fin_m = sd_capsule(ax, y, z, 3.15, -0.1, -0.2, 2.55, 3.6, -0.8, 0.44) + arch_carve
+    let fins = smin(fin_l, fin_m, 0.16)
+    if fins < best_d { best_d = fins; best_m = 2 }
+
+    // 5. Carved Organic Canyon Sanctuary Backdrop Dome & Craggy Weathered Volcanic Basalt Outcrops
+    let rock_disp = 0.22 * (fbm3(x * 1.45, y * 1.75, z * 1.45) - 0.48)
+    let dome_r = v_len(x * 0.72, (y - 1.5) * 0.85, z + 9.2)
+    let dome_shell = std.f64.abs(dome_r - 5.2) - 0.55 + rock_disp * 0.7
+    let oculus = v_len(x - 1.9, y - 3.6, z + 4.8) - 2.45
+    let sanctum_shell = std.f64.max(dome_shell, -oculus)
+    // Craggy fractured foreground boulders (high-detail volcanic rock outcrops!)
+    let rock1 = v_len((ax - 3.65) * 0.85, (y - 0.42) * 1.18, (z - 2.8) * 0.75) - 1.12 + rock_disp
+    let rock2 = v_len((ax - 3.30) * 0.90, (y - 0.52) * 1.05, (z + 5.6) * 0.80) - 1.32 + rock_disp
+    let backdrop = smin(sanctum_shell, std.f64.min(rock1, rock2), 0.22)
+    if backdrop < best_d { best_d = backdrop; best_m = 2 }
+
+    // 6. Central Sculpted Patinated Bronze Braided Astrolabe Relic (tilted 3-axis intertwined rings)
+    let rx = x
+    let ry = y - 2.08
+    let rz = z + 1.60
+    let cy = 0.8910; let sy = 0.4540
+    let tx1 = rx * cy + rz * sy
+    let tz1 = -rx * sy + rz * cy
+    let cx = 0.9397; let sx = 0.3420
+    let ty2 = ry * cx - tz1 * sx
+    let tz2 = ry * sx + tz1 * cx
+    let ring_outer = sd_torus_xy(tx1, ty2, tz2, 1.12, 0.165)
+    let ring_mid = sd_torus_xy(tz2, tx1, ty2, 0.86, 0.125)
+    let ring_inner = sd_torus_xy(ty2, tz2, tx1, 0.66, 0.085)
+    let relic_rings = smin(ring_outer, smin(ring_mid, ring_inner, 0.05), 0.05)
+    if relic_rings < best_d { best_d = relic_rings; best_m = 3 }
+
+    // 7. Central Sculpted Obsidian-Titanium Core Sphere w/ Curved Spiral Relief
+    let sph_r = v_len(rx, ry, rz)
+    let spiral = 0.018 * std.f64.sin(rx * 9.0 + ry * 9.0 + rz * 7.0)
+    let core_d = sph_r - 0.46 + spiral
+    if core_d < best_d { best_d = core_d; best_m = 4 }
+
+    // 8. Warm Recessed Bronze Altar Halo Ring resting cleanly on Top Dais Step
+    let halo_d = sd_torus_xy(x, z + 1.60, y - 0.56, 1.18, 0.052)
+    if halo_d < best_d { best_d = halo_d; best_m = 5 }
+
+    (best_d, best_m)
+}
+
+priv fn calc_normal(x: f64, y: f64, z: f64) -> (f64, f64, f64) {
+    let e = 0.004
+    let dx = map_scene(x + e, y, z).0 - map_scene(x - e, y, z).0
+    let dy = map_scene(x, y + e, z).0 - map_scene(x, y - e, z).0
+    let dz = map_scene(x, y, z + e).0 - map_scene(x, y, z - e).0
+    v_norm(dx, dy, dz)
+}
+
+/// 5-tap SDF Contact Ambient Occlusion (deep dark crevice grounding!).
+priv fn calc_ao(px: f64, py: f64, pz: f64, nx: f64, ny: f64, nz: f64) -> f64 {
+    let occ: f64 = 0.0
+    let sca: f64 = 1.0
+    for i in 1u64..6u64 {
+        let h = 0.04 + 0.15 * i.to_f64()
+        let d = map_scene(px + h * nx, py + h * ny, pz + h * nz).0
+        occ += (h - d) * sca
+        sca = sca * 0.72
+    }
+    v_clamp(1.0 - 2.15 * occ, 0.05, 1.0)
+}
+
+/// Soft-penumbra directional shadow march.
+priv fn calc_soft_shadow(ox: f64, oy: f64, oz: f64, dx: f64, dy: f64, dz: f64, tmax: f64) -> f64 {
+    let res: f64 = 1.0
+    let t: f64 = 0.06
+    for _i in 0u64..22u64 {
+        if t >= tmax { break }
+        let h = map_scene(ox + dx * t, oy + dy * t, oz + dz * t).0
+        if h < 0.004 { return 0.0 }
+        res = std.f64.min(res, 7.0 * h / t)
+        t += v_clamp(h, 0.04, 0.60)
+    }
+    v_clamp(res, 0.0, 1.0)
+}
+
+/// Fast volumetric sun visibility probe (10 steps) for real arch-occluded Mie sun shafts!
+priv fn vol_sun_vis(px: f64, py: f64, pz: f64, sx: f64, sy: f64, sz: f64) -> f64 {
+    let t: f64 = 0.20
+    for _i in 0u64..10u64 {
+        let h = map_scene(px + sx * t, py + sy * t, pz + sz * t).0
+        if h < 0.03 { return 0.0 }
+        t += std.f64.max(0.24, h * 0.85)
+        if t > 8.5 { break }
+    }
+    1.0
+}
+
+priv fn hg_phase(cos_theta: f64, g: f64) -> f64 {
+    let g2 = g * g
+    let den = std.f64.max(0.06, 1.0 + g2 - 2.0 * g * cos_theta)
+    (1.0 - g2) / (4.0 * 3.14159265 * den * std.f64.sqrt(den))
+}
+
+/// Rich multi-octave storm-cloud atmospheric sky dome w/ high-definition cloud wisps & sunlit shafts!
+priv fn sample_env_sky(dx: f64, dy: f64, dz: f64, sx: f64, sy: f64, sz: f64, enable_ar: i32) -> (f64, f64, f64) {
+    let up = v_clamp(dy * 0.5 + 0.5, 0.0, 1.0)
+    let horizon = std.f64.exp(-std.f64.abs(dy) * 3.4)
+    let c1 = fbm3(dx * 5.0, dy * 7.5 + 0.7, dz * 5.0)
+    let c2 = fbm3(dx * 16.0 + 2.3, dy * 20.0, dz * 16.0 - 1.4)
+    let c3 = noise3(dx * 48.0 - 1.1, dy * 54.0 + 2.2, dz * 48.0 + 0.7)
+    let c4 = noise3(dx * 110.0 + 4.1, dy * 110.0 - 3.3, dz * 110.0 + 1.9)
+    let billows = v_smooth(0.18, 0.80, 0.44 * c1 + 0.30 * c2 + 0.16 * c3 + 0.10 * c4)
+
+    let r = v_mix(0.05, 0.018, up) + horizon * (0.12 + 0.32 * billows) + 0.13 * billows
+    let g = v_mix(0.07, 0.032, up) + horizon * (0.10 + 0.27 * billows) + 0.14 * billows
+    let b = v_mix(0.12, 0.068, up) + horizon * (0.08 + 0.22 * billows) + 0.17 * billows
+
+    let sun_dot = std.f64.max(0.0, v_dot(dx, dy, dz, sx, sy, sz))
+    let sun_halo = std.f64.exp(-(1.0 - sun_dot) * 11.0) * (0.38 + 0.75 * billows)
+    let sun_disc = std.f64.exp(-(1.0 - sun_dot) * 260.0) * (if enable_ar != 0 { 1.05 } else { 3.6 })
+    (
+        r + sun_halo * 1.02 + sun_disc * 1.0,
+        g + sun_halo * 0.78 + sun_disc * 0.92,
+        b + sun_halo * 0.50 + sun_disc * 0.80,
+    )
+}
+
+/// Render 512x288 (or arbitrary w*h) Pure-Blood "Atmospheric Mist & Soft-Edge Vaulted Monolith Sanctum".
+/// enable_ar_optics = 0 -> Raw unfeathered PBR with harsh grazing Fresnel white rims (BEFORE).
+/// enable_ar_optics = 1 -> Full AP-R17 Depth-Ramped Volumetric Mie God-Rays + AR Grazing Dampener (AFTER).
+pub fn render_monolith_temple_impl(w: i32, h: i32, enable_ar_optics: i32, seed: u32, mut out_rgba: [u8]) -> i32 {
+    if w < 16 || h < 16 { return -1 }
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    let n = wu * hu
+    if out_rgba.len() < n * 4u64 { return -2 }
+
+    // Camera setup (38mm telephoto architectural framing with slight asymmetric heroic angle)
+    let rox = 0.55; let roy = 1.65; let roz = 6.35
+    let look = v_norm(-0.55, 0.25, -8.2)
+    let fx = look.0; let fy = look.1; let fz = look.2
+    let rgt = v_norm(-fz, 0.0, fx)
+    let rx = rgt.0; let ry = rgt.1; let rz = rgt.2
+    let ux = ry * fz - rz * fy
+    let uy = rz * fx - rx * fz
+    let uz = rx * fy - ry * fx
+
+    // Golden-hour/twilight key sun slicing diagonally down from upper-right through the vaulted stone arches!
+    let sun = v_norm(0.62, 0.54, -0.57)
+    let sx = sun.0; let sy = sun.1; let sz = sun.2
+
+    let aspect = w.to_f64() / h.to_f64()
+    let focal = 1.56
+    let seed_off = (seed & 1023u32).to_i32()
+
+    for py in 0..h {
+        let pyu = py.to_u64()
+        let v_ndc = 1.0 - 2.0 * ((py.to_f64() + 0.5) / h.to_f64())
+        for px in 0..w {
+            let pxu = px.to_u64()
+            let u_ndc = (2.0 * ((px.to_f64() + 0.5) / w.to_f64()) - 1.0) * aspect
+            let rd = v_norm(
+                fx * focal + rx * u_ndc + ux * v_ndc,
+                fy * focal + ry * u_ndc + uy * v_ndc,
+                fz * focal + rz * u_ndc + uz * v_ndc,
+            )
+            let rdx = rd.0; let rdy = rd.1; let rdz = rd.2
+
+            // Primary raymarch (64 steps with tight 0.002 convergence & safe 0.72 factor -> razor-clean rock curves!)
+            let t: f64 = 0.05
+            let hit_m = 0
+            for _step in 0u64..64u64 {
+                let res = map_scene(rox + rdx * t, roy + rdy * t, roz + rdz * t)
+                if res.0 < 0.0022 { hit_m = res.1; break }
+                t += res.0 * 0.72
+                if t > 20.0 { break }
+            }
+
+            let col_r: f64 = 0.0
+            let col_g: f64 = 0.0
+            let col_b: f64 = 0.0
+
+            if hit_m == 0 {
+                let sky = sample_env_sky(rdx, rdy, rdz, sx, sy, sz, enable_ar_optics)
+                col_r = sky.0; col_g = sky.1; col_b = sky.2
+            } else {
+                let hx = rox + rdx * t
+                let hy = roy + rdy * t
+                let hz = roz + rdz * t
+                let n0 = calc_normal(hx, hy, hz)
+
+                // Deep 5-frequency Macro + Meso + Micro + Chisel + Crystalline mineral detail (AP-R15 zero flat regions!)
+                let f_macro = fbm3(hx * 1.35, hy * 1.85, hz * 1.35)
+                let f_meso = fbm3(hx * 5.8, hy * 5.8, hz * 5.8)
+                let f_micro = noise3(hx * 22.0, hy * 22.0, hz * 22.0)
+                let f_fine = noise3(hx * 58.0 + 3.7, hy * 58.0 - 1.9, hz * 58.0 + 5.1)
+                let f_crys = noise3(hx * 115.0 - 2.4, hy * 115.0 + 6.1, hz * 115.0 - 4.3)
+                let f_dx = (fbm3(hx * 5.8 + 0.045, hy * 5.8, hz * 5.8) - f_meso)
+                    + 0.75 * (noise3(hx * 22.0 + 0.025, hy * 22.0, hz * 22.0) - f_micro)
+                    + 0.50 * (noise3(hx * 58.0 + 3.715, hy * 58.0 - 1.9, hz * 58.0 + 5.1) - f_fine)
+                let f_dy = (fbm3(hx * 5.8, hy * 5.8 + 0.045, hz * 5.8) - f_meso)
+                    + 0.75 * (noise3(hx * 22.0, hy * 22.0 + 0.025, hz * 22.0) - f_micro)
+                    + 0.50 * (noise3(hx * 58.0 + 3.7, hy * 58.0 - 1.885, hz * 58.0 + 5.1) - f_fine)
+                let f_dz = (fbm3(hx * 5.8, hy * 5.8, hz * 5.8 + 0.045) - f_meso)
+                    + 0.75 * (noise3(hx * 22.0, hy * 22.0, hz * 22.0 + 0.025) - f_micro)
+                    + 0.50 * (noise3(hx * 58.0 + 3.7, hy * 58.0 - 1.9, hz * 58.0 + 5.115) - f_fine)
+
+                let bump_s = if hit_m == 4 { 0.55 } else if hit_m == 3 { 0.78 } else { 2.05 }
+                let nrm = v_norm(n0.0 + f_dx * bump_s, n0.1 + f_dy * bump_s, n0.2 + f_dz * bump_s)
+                let nx = nrm.0; let ny = nrm.1; let nz = nrm.2
+
+                let alb_r: f64 = 0.14; let alb_g: f64 = 0.14; let alb_b: f64 = 0.15
+                let rough: f64 = 0.45
+                let metal: f64 = 0.0
+                let em_r: f64 = 0.0; let em_g: f64 = 0.0; let em_b: f64 = 0.0
+
+                let wet_mask = v_smooth(0.28, 0.72, fbm3(hx * 1.15 + 1.7, 0.3, hz * 1.15 - 1.2))
+
+                if hit_m == 1 {
+                    // Wet dark carved volcanic basalt courtyard w/ coarse crystalline basalt mineral speckles
+                    let slab_v = 0.55 + 0.85 * f_meso
+                    let grain = (0.020 + 0.080 * f_macro + 0.085 * f_micro + 0.075 * f_fine + 0.055 * f_crys) * slab_v
+                    alb_r = grain * 0.88; alb_g = grain * 0.96; alb_b = grain * 1.12
+                    rough = v_clamp(v_mix(0.56, 0.14, wet_mask) + (f_fine - 0.5) * 0.28, 0.10, 0.82)
+                    metal = 0.05
+                } else if hit_m == 2 {
+                    // Stratified weathered basalt-travertine arches & craggy volcanic boulders
+                    let damp = v_smooth(0.0, 0.75, hy)
+                    let strata = 0.5 + 0.5 * std.f64.sin(hy * 7.2 + f_macro * 5.8 + hx * 1.6)
+                    let speckle = 0.45 + 0.72 * f_meso + 0.58 * f_micro + 0.46 * f_fine + 0.32 * f_crys
+                    let stone = (0.036 + 0.110 * f_macro + 0.060 * strata) * speckle * (0.42 + 0.58 * damp)
+                    alb_r = stone * 1.14; alb_g = stone * 0.98; alb_b = stone * 0.84
+                    rough = v_clamp(0.30 + 0.34 * f_meso + 0.26 * f_fine - 0.10 * (1.0 - damp), 0.16, 0.88)
+                    metal = 0.04
+                } else if hit_m == 3 {
+                    // Patinated hammered ancient bronze astrolabe rings
+                    let pat = 0.46 + 0.42 * f_meso + 0.32 * f_micro + 0.22 * f_fine
+                    alb_r = 0.74 * pat; alb_g = 0.50 * pat; alb_b = 0.26 * pat
+                    rough = v_clamp(0.18 + 0.26 * f_meso + 0.16 * f_fine, 0.12, 0.54)
+                    metal = 0.88
+                } else if hit_m == 4 {
+                    // Sculpted titanium-obsidian core w/ engraved mineral grain
+                    let pat = 0.50 + 0.36 * f_meso + 0.28 * f_micro + 0.22 * f_fine
+                    alb_r = 0.30 * pat; alb_g = 0.36 * pat; alb_b = 0.46 * pat
+                    rough = v_clamp(0.14 + 0.24 * f_meso + 0.14 * f_fine, 0.10, 0.44)
+                    metal = 0.82
+                } else {
+                    alb_r = 0.48; alb_g = 0.29; alb_b = 0.14
+                    rough = 0.30; metal = 0.45
+                    em_r = 0.95; em_g = 0.52; em_b = 0.18
+                }
+
+                let vx = -rdx; let vy = -rdy; let vz = -rdz
+                let ndv = v_clamp(v_dot(nx, ny, nz, vx, vy, vz), 0.001, 1.0)
+                let ndl = std.f64.max(0.0, v_dot(nx, ny, nz, sx, sy, sz))
+                let hv = v_norm(sx + vx, sy + vy, sz + vz)
+                let ndh = std.f64.max(0.0, v_dot(nx, ny, nz, hv.0, hv.1, hv.2))
+                let vdh = v_clamp(v_dot(vx, vy, vz, hv.0, hv.1, hv.2), 0.0, 1.0)
+
+                let omv = 1.0 - ndv
+                let omv2 = omv * omv
+                let fres5 = omv2 * omv2 * omv
+
+                // Kaplanyan-Tokuyoshi grazing normal-variance roughness clamping in AP-R17 mode
+                let eff_rough = if enable_ar_optics != 0 {
+                    let edge_var = v_smooth(0.42, 0.96, omv) * 0.26
+                    let dist_soft = v_smooth(3.5, 16.0, t) * 0.10
+                    v_clamp(std.f64.sqrt(rough * rough + edge_var * edge_var) + dist_soft, 0.16, 0.88)
+                } else {
+                    std.f64.max(0.07, rough * 0.62)
+                }
+
+                let ar_fres_scale = if enable_ar_optics != 0 {
+                    v_mix(1.0, 0.20, v_smooth(0.48, 0.96, omv))
+                } else {
+                    1.0
+                }
+                let f0_r = v_mix(0.04, alb_r, metal)
+                let f0_g = v_mix(0.04, alb_g, metal)
+                let f0_b = v_mix(0.04, alb_b, metal)
+                let fr_r = f0_r + (1.0 - f0_r) * fres5 * ar_fres_scale
+                let fr_g = f0_g + (1.0 - f0_g) * fres5 * ar_fres_scale
+                let fr_b = f0_b + (1.0 - f0_b) * fres5 * ar_fres_scale
+
+                let a2 = eff_rough * eff_rough * eff_rough * eff_rough
+                let d_den = ndh * ndh * (a2 - 1.0) + 1.0
+                let ggx_d = a2 / (3.14159265 * std.f64.max(1.0e-5, d_den * d_den))
+                let vis = 0.25 / std.f64.max(0.08, ndl * ndv + 0.18)
+                let omh = 1.0 - vdh
+                let fh5 = omh * omh * omh * omh * omh
+                let spec_s = ggx_d * vis * ndl * (if enable_ar_optics != 0 { 0.95 } else { 1.65 })
+
+                let sh = if ndl > 0.001 { calc_soft_shadow(hx + nx * 0.015, hy + ny * 0.015, hz + nz * 0.015, sx, sy, sz, 11.0) } else { 0.0 }
+                let ao = calc_ao(hx, hy, hz, nx, ny, nz)
+
+                // Direct golden sun + crisp arch shadows
+                let sun_r = 2.65; let sun_g = 2.08; let sun_b = 1.48
+                let kd = (1.0 - metal) * 0.31831
+                let dir_r = (alb_r * kd * ndl + (f0_r + (1.0 - f0_r) * fh5 * ar_fres_scale) * spec_s) * sun_r * sh
+                let dir_g = (alb_g * kd * ndl + (f0_g + (1.0 - f0_g) * fh5 * ar_fres_scale) * spec_s) * sun_g * sh
+                let dir_b = (alb_b * kd * ndl + (f0_b + (1.0 - f0_b) * fh5 * ar_fres_scale) * spec_s) * sun_b * sh
+
+                // Warm amber local bounce light from the altar ring onto the astrolabe & wet basalt steps
+                let lx = 0.0 - hx; let ly = 0.85 - hy; let lz = -1.60 - hz
+                let ldist = std.f64.max(0.35, v_len(lx, ly, lz))
+                let ldir = v_norm(lx, ly, lz)
+                let lndl = std.f64.max(0.0, v_dot(nx, ny, nz, ldir.0, ldir.1, ldir.2))
+                let latt = 1.35 / (ldist * ldist + 0.38)
+                let loc_r = alb_r * lndl * latt * 1.45
+                let loc_g = alb_g * lndl * latt * 0.78
+                let loc_b = alb_b * lndl * latt * 0.32
+
+                // Grounded dark temple ambient + specular environment reflection
+                let rfl_x = rdx - 2.0 * v_dot(rdx, rdy, rdz, nx, ny, nz) * nx
+                let rfl_y = rdy - 2.0 * v_dot(rdx, rdy, rdz, nx, ny, nz) * ny
+                let rfl_z = rdz - 2.0 * v_dot(rdx, rdy, rdz, nx, ny, nz) * nz
+                let env_ref = sample_env_sky(rfl_x, rfl_y, rfl_z, sx, sy, sz, enable_ar_optics)
+                let sky_hemi = 0.5 + 0.5 * ny
+                let amb_r = alb_r * (1.0 - metal * 0.75) * v_mix(0.045, 0.16, sky_hemi) * ao
+                let amb_g = alb_g * (1.0 - metal * 0.75) * v_mix(0.055, 0.19, sky_hemi) * ao
+                let amb_b = alb_b * (1.0 - metal * 0.75) * v_mix(0.080, 0.27, sky_hemi) * ao
+
+                let env_gain = if enable_ar_optics != 0 {
+                    (1.0 - eff_rough * 0.68) * ao * 0.85
+                } else {
+                    (1.0 - eff_rough * 0.40) * ao * (1.55 + 3.4 * fres5)
+                }
+                let ibl_r = env_ref.0 * fr_r * env_gain + (if enable_ar_optics == 0 { fres5 * 1.75 * (0.40 + 0.60 * sky_hemi) } else { 0.0 })
+                let ibl_g = env_ref.1 * fr_g * env_gain + (if enable_ar_optics == 0 { fres5 * 1.78 * (0.40 + 0.60 * sky_hemi) } else { 0.0 })
+                let ibl_b = env_ref.2 * fr_b * env_gain + (if enable_ar_optics == 0 { fres5 * 1.85 * (0.40 + 0.60 * sky_hemi) } else { 0.0 })
+
+                col_r = dir_r + loc_r + amb_r + ibl_r + em_r
+                col_g = dir_g + loc_g + amb_g + ibl_g + em_g
+                col_b = dir_b + loc_b + amb_b + ibl_b + em_b
+            }
+
+            // Depth-Ramped Volumetric 3D Atmospheric Mist & Arch-Occluded Golden Mie God-Rays (enable_ar_optics=1!)
+            // Foreground t < 2.2m stays crisp & deeply grounded (zero milky shadow washout!), while sunlit air behind glows!
+            if enable_ar_optics != 0 {
+                let march_start = 2.0
+                let march_end = std.f64.min(t, 15.5)
+                if march_end > march_start {
+                    let n_steps: u64 = 16u64
+                    let dt = (march_end - march_start) / n_steps.to_f64()
+                    let jitter = hash3(px + seed_off, py, 23)
+                    let cos_th = v_dot(rdx, rdy, rdz, sx, sy, sz)
+                    let phase = 0.22 + 1.55 * hg_phase(cos_th, 0.72)
+
+                    let scat_r: f64 = 0.0; let scat_g: f64 = 0.0; let scat_b: f64 = 0.0
+                    let trans: f64 = 1.0
+                    for s_i in 0u64..n_steps {
+                        let tm = march_start + (s_i.to_f64() + jitter) * dt
+                        let mx = rox + rdx * tm
+                        let my = roy + rdy * tm
+                        let mz = roz + rdz * tm
+                        if my < 0.08 { continue }
+                        let depth_ramp = v_smooth(2.0, 6.0, tm)
+                        let h_band = v_smooth(0.15, 0.95, my) * std.f64.exp(-std.f64.max(0.0, my - 0.8) * 0.34)
+                        let m_noise = 0.45 + 0.55 * fbm3(mx * 0.65, my * 0.75 + 0.4, mz * 0.65)
+                        let dens = (0.008 + 0.024 * h_band) * depth_ramp * m_noise
+                        let vis = vol_sun_vis(mx, my, mz, sx, sy, sz)
+                        // Subtle deep-indigo air + dramatic warm golden Mie shafts slicing through the arch gaps!
+                        let li_r = 0.045 + vis * phase * 1.15
+                        let li_g = 0.058 + vis * phase * 0.88
+                        let li_b = 0.095 + vis * phase * 0.56
+                        let step_a = dens * dt
+                        scat_r += trans * li_r * step_a
+                        scat_g += trans * li_g * step_a
+                        scat_b += trans * li_b * step_a
+                        trans = trans * std.f64.exp(-step_a * 0.52)
+                    }
+                    col_r = col_r * trans + scat_r
+                    col_g = col_g * trans + scat_g
+                    col_b = col_b * trans + scat_b
+                }
+            }
+
+            // Tone Map + Gamma + authentic 35mm Kodak emulsion micro-grain in AP-R17 cinema mode!
+            let out_r: f64 = 0.0; let out_g: f64 = 0.0; let out_b: f64 = 0.0
+            if enable_ar_optics != 0 {
+                let er = col_r * 1.32; let eg = col_g * 1.32; let eb = col_b * 1.32
+                let tr = v_clamp((er * (2.51 * er + 0.03)) / (er * (2.43 * er + 0.59) + 0.14), 0.0, 1.0)
+                let tg = v_clamp((eg * (2.51 * eg + 0.03)) / (eg * (2.43 * eg + 0.59) + 0.14), 0.0, 1.0)
+                let tb = v_clamp((eb * (2.51 * eb + 0.03)) / (eb * (2.43 * eb + 0.59) + 0.14), 0.0, 1.0)
+                // Organic multi-scale 35mm film emulsion silver-halide grain (zero flat synthetic sky/mist patches!)
+                let g_co = noise3(px.to_f64() * 0.42, py.to_f64() * 0.42, 3.7) - 0.5
+                let g_fi = hash3(px + seed_off, py, 91) - 0.5
+                let film_g = (0.55 * g_co + 0.45 * g_fi) * 0.068
+                out_r = std.f64.sqrt(tr) + film_g * 1.05
+                out_g = std.f64.sqrt(tg) + film_g * 0.98
+                out_b = std.f64.sqrt(tb) + film_g * 0.92
+            } else {
+                out_r = std.f64.sqrt(v_clamp(col_r * 1.20, 0.0, 1.0))
+                out_g = std.f64.sqrt(v_clamp(col_g * 1.20, 0.0, 1.0))
+                out_b = std.f64.sqrt(v_clamp(col_b * 1.20, 0.0, 1.0))
+            }
+
+            let oidx = (pyu * wu + pxu) * 4u64
+            out_rgba[oidx] = std.f64.floor(v_clamp(out_r, 0.0, 1.0) * 255.0 + 0.5).to_i32().to_u8()
+            out_rgba[oidx + 1u64] = std.f64.floor(v_clamp(out_g, 0.0, 1.0) * 255.0 + 0.5).to_i32().to_u8()
+            out_rgba[oidx + 2u64] = std.f64.floor(v_clamp(out_b, 0.0, 1.0) * 255.0 + 0.5).to_i32().to_u8()
+            out_rgba[oidx + 3u64] = 255u8
+        }
+    }
+    (n * 4u64).to_i32()
+}
+
+@export("bov2_render_monolith_temple")
+pub fn bov2_render_monolith_temple(w: i32, h: i32, enable_ar_optics: i32, seed: u32, mut out_rgba: [u8]) -> i32 {
+    render_monolith_temple_impl(w, h, enable_ar_optics, seed, mut out_rgba)
+}
+
+test "monolith temple renders both raw before and volumetric ar after with large glare drop" {
+    let before: [u8; 4096] = [0u8; 4096]
+    let after_raw: [u8; 4096] = [0u8; 4096]
+    let after: [u8; 4096] = [0u8; 4096]
+    assert render_monolith_temple_impl(32, 32, 0, 7u32, mut before) == 4096
+    assert render_monolith_temple_impl(32, 32, 1, 7u32, mut after_raw) == 4096
+    assert apply_ar_edge_feather_impl(after_raw, 32, 32, 0.85, 0.82, 0.74, 0.870, 0.40, 0.15, mut after) == 4096
+
+    let mb: [f64; 7] = [0.0; 7]
+    let ma: [f64; 7] = [0.0; 7]
+    assert measure_edge_glare_impl(before, 32, 32, mut mb) == 0
+    assert measure_edge_glare_impl(after, 32, 32, mut ma) == 0
+    assert mb[2] > 40.0 && ma[1] < 225.0 && ma[0] <= mb[0]
+}

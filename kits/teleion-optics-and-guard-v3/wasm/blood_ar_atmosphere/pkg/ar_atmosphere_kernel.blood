@@ -1,0 +1,382 @@
+// Wave 35A — AP-R17 Volumetric Atmosphere, Anti-Reflection Grazing Roll-Off & Specular Edge-Feathering Kernel
+// Pure Blood v0.0.28 zero-import WebAssembly engine for measuring harsh white edge glare and applying
+// luminance-guided optical MTF edge feathering, soft-knee highlight compression, warm film halation,
+// subtle volumetric atmospheric veil, and AP-R14 OKLab chroma clamping.
+namespace blood_ar_atmosphere
+
+/// Compact AP-R17 Edge-Glare Critic metrics struct (64 B <= 64 B Copy, C11 ABI aligned).
+@repr(C)
+@derive(Copy)
+pub struct EdgeGlareMetrics {
+    pub edge_white_glare_ratio: f64,
+    pub edge_luma_p99: f64,
+    pub edge_luma_p95: f64,
+    pub global_white_clip_ratio: f64,
+    pub mean_luma: f64,
+    pub mean_edge_luma: f64,
+    pub edge_pixel_count: u64,
+    pub glare_pixel_count: u64,
+}
+
+pub fn bt709_luma_255(r: f64, g: f64, b: f64) -> f64 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+pub fn srgb_to_lin(u: f64) -> f64 {
+    let x = std.f64.clamp(u, 0.0, 1.0)
+    if x <= 0.04045 { x / 12.92 } else { std.f64.pow((x + 0.055) / 1.055, 2.4) }
+}
+
+pub fn lin_to_srgb(v: f64) -> f64 {
+    let x = std.f64.clamp(v, 0.0, 1.0)
+    if x <= 0.0031308 { x * 12.92 } else { 1.055 * std.f64.pow(x, 1.0 / 2.4) - 0.055 }
+}
+
+pub fn px_luma(rgba: [u8], w: i32, x: i32, y: i32) -> f64 {
+    let o = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+    bt709_luma_255(rgba[o + 0u64].to_f64(), rgba[o + 1u64].to_f64(), rgba[o + 2u64].to_f64())
+}
+
+/// C1-continuous soft-knee highlight shoulder compressing luminance above `knee` cleanly below `ceiling`.
+pub fn soft_knee_compress(y: f64, knee: f64, ceiling: f64) -> f64 {
+    if y <= knee { return y }
+    let span = std.f64.max(0.02, ceiling - knee)
+    let t = (y - knee) / span
+    // Smooth hyperbolic roll-off: t / (1 + t) approaches 1 asymptotically; strictly < ceiling for all finite y!
+    let compressed = knee + span * (t / (1.0 + t * 1.18))
+    std.f64.min(compressed, ceiling)
+}
+
+/// Measure AP-R17 harsh white edge glare on an RGBA8 frame using exact 3x3 Sobel luminance gradient.
+/// An edge pixel has normalized Sobel magnitude > 0.08 (20.4/255); harsh white edge glare is Y > 225.0.
+pub fn measure_edge_glare_impl(src_rgba: [u8], w: i32, h: i32, mut out_m: EdgeGlareMetrics) -> i32 {
+    if w < 3 || h < 3 { return -1 }
+    let need = w.to_u64() * h.to_u64() * 4u64
+    if src_rgba.len() < need { return -2 }
+
+    let total_px = (w.to_u64() * h.to_u64()).to_f64()
+    let sum_luma: f64 = 0.0
+    let clip_cnt: u64 = 0u64
+    for i in 0u64..(w.to_u64() * h.to_u64()) {
+        let o = i * 4u64
+        let y = bt709_luma_255(src_rgba[o + 0u64].to_f64(), src_rgba[o + 1u64].to_f64(), src_rgba[o + 2u64].to_f64())
+        sum_luma += y
+        if y > 235.0 { clip_cnt += 1u64 }
+    }
+
+    // 256-bin histogram of edge-pixel luminances for exact P95 / P99 edge quantiles with ZERO heap alloc
+    let hist: [u64; 256] = [0u64; 256]
+    let edge_cnt: u64 = 0u64
+    let glare_cnt: u64 = 0u64
+    let sum_edge_y: f64 = 0.0
+
+    for py in 1i32..(h - 1i32) {
+        for px in 1i32..(w - 1i32) {
+            let y00 = px_luma(src_rgba, w, px - 1, py - 1)
+            let y10 = px_luma(src_rgba, w, px,     py - 1)
+            let y20 = px_luma(src_rgba, w, px + 1, py - 1)
+            let y01 = px_luma(src_rgba, w, px - 1, py)
+            let y11 = px_luma(src_rgba, w, px,     py)
+            let y21 = px_luma(src_rgba, w, px + 1, py)
+            let y02 = px_luma(src_rgba, w, px - 1, py + 1)
+            let y12 = px_luma(src_rgba, w, px,     py + 1)
+            let y22 = px_luma(src_rgba, w, px + 1, py + 1)
+
+            let gx = (-y00 + y20 - 2.0 * y01 + 2.0 * y21 - y02 + y22) / (4.0 * 255.0)
+            let gy = (-y00 - 2.0 * y10 - y20 + y02 + 2.0 * y12 + y22) / (4.0 * 255.0)
+            let gmag = std.f64.hypot(gx, gy)
+
+            if gmag > 0.08 {
+                edge_cnt += 1u64
+                sum_edge_y += y11
+                if y11 > 225.0 { glare_cnt += 1u64 }
+                let b = std.f64.clamp(std.f64.round(y11), 0.0, 255.0).to_u64()
+                hist[b] += 1u64
+            }
+        }
+    }
+
+    let p95: f64 = 0.0
+    let p99: f64 = 0.0
+    if edge_cnt > 0u64 {
+        let t95 = (edge_cnt.to_f64() * 0.95).to_u64()
+        let t99 = (edge_cnt.to_f64() * 0.99).to_u64()
+        let acc: u64 = 0u64
+        let got95: i32 = 0i32
+        let got99: i32 = 0i32
+        for bi in 0u64..256u64 {
+            acc += hist[bi]
+            if got95 == 0i32 && acc >= t95 {
+                p95 = bi.to_f64()
+                got95 = 1i32
+            }
+            if got99 == 0i32 && acc >= t99 {
+                p99 = bi.to_f64()
+                got99 = 1i32
+            }
+        }
+    }
+
+    let glare_ratio = if edge_cnt > 0u64 { glare_cnt.to_f64() / edge_cnt.to_f64() } else { 0.0 }
+    let mean_edge = if edge_cnt > 0u64 { sum_edge_y / edge_cnt.to_f64() } else { 0.0 }
+
+    out_m = EdgeGlareMetrics {
+        edge_white_glare_ratio: glare_ratio,
+        edge_luma_p99: p99,
+        edge_luma_p95: p95,
+        global_white_clip_ratio: clip_cnt.to_f64() / std.f64.max(1.0, total_px),
+        mean_luma: sum_luma / std.f64.max(1.0, total_px),
+        mean_edge_luma: mean_edge,
+        edge_pixel_count: edge_cnt,
+        glare_pixel_count: glare_cnt,
+    }
+    0
+}
+
+/// Apply AP-R17 Optical Pipeline purely in compiled Blood Wasm (zero heap allocation):
+/// 1) Luminance-guided bright-edge detector (Sobel(Y) && Y > 0.68) -> 3x3 MTF optical edge feathering
+/// 2) Grazing bright-edge anti-reflection damping + C1 soft-knee highlight compression (<= ceiling)
+/// 3) Subtle multi-layer volumetric upper/horizon atmospheric haze & Mie scatter (preserves lower contact shadows!)
+/// 4) Warm 35mm tungsten film halation around high-energy speculars + AP-R14 OKLab chroma clamp (<= oklab_cap)
+pub fn apply_ap_r17_optics_impl(
+    src_rgba: [u8],
+    mut dst_rgba: [u8],
+    w: i32,
+    h: i32,
+    fog_strength: f64,
+    feather_strength: f64,
+    knee: f64,
+    ceiling: f64,
+    halation_strength: f64,
+    oklab_cap: f64
+) -> i32 {
+    if w < 5 || h < 5 { return -1 }
+    let need = w.to_u64() * h.to_u64() * 4u64
+    if src_rgba.len() < need || dst_rgba.len() < need { return -2 }
+
+    let fog_s = std.f64.clamp(fog_strength, 0.0, 0.45)
+    let fth_s = std.f64.clamp(feather_strength, 0.0, 1.0)
+    let kn = std.f64.clamp(knee, 0.55, 0.85)
+    let ceil_v = std.f64.clamp(ceiling, kn + 0.05, 0.90)
+    let hal_s = std.f64.clamp(halation_strength, 0.0, 0.45)
+    let cap = std.f64.clamp(oklab_cap, 0.05, 0.142)
+
+    let inv_w = 1.0 / w.to_f64()
+    let inv_h = 1.0 / h.to_f64()
+
+    for py in 0i32..h {
+        let v_uv = py.to_f64() * inv_h
+        // Atmospheric height/horizon veil concentrates in upper/mid depth band while keeping lower foreground
+        // contact shadows deeply grounded (protects AP-R16 N5 Contact Occlusion!)
+        let sky_band = std.f64.exp(-((v_uv - 0.30) * 2.8) * ((v_uv - 0.30) * 2.8))
+        let upper_fade = std.f64.clamp((0.58 - v_uv) / 0.58, 0.0, 1.0)
+
+        for px in 0i32..w {
+            let u_uv = px.to_f64() * inv_w
+            let co = (py.to_u64() * w.to_u64() + px.to_u64()) * 4u64
+
+            let sr0 = src_rgba[co + 0u64].to_f64() / 255.0
+            let sg0 = src_rgba[co + 1u64].to_f64() / 255.0
+            let sb0 = src_rgba[co + 2u64].to_f64() / 255.0
+            let y_c = 0.2126 * sr0 + 0.7152 * sg0 + 0.0722 * sb0
+
+            let fr: f64 = sr0
+            let fg: f64 = sg0
+            let fb: f64 = sb0
+
+            if py >= 2 && py < h - 2 && px >= 2 && px < w - 2 {
+                // 3x3 Sobel luminance gradient + Gaussian MTF kernel for bright edge feathering
+                let sum_r: f64 = 0.0
+                let sum_g: f64 = 0.0
+                let sum_b: f64 = 0.0
+                let max_ny: f64 = y_c
+                let min_ny: f64 = y_c
+                let y_grid: [f64; 9] = [0.0; 9]
+
+                for ky in -1i32..2i32 {
+                    for kx in -1i32..2i32 {
+                        let no = ((py + ky).to_u64() * w.to_u64() + (px + kx).to_u64()) * 4u64
+                        let nr = src_rgba[no + 0u64].to_f64() / 255.0
+                        let ng = src_rgba[no + 1u64].to_f64() / 255.0
+                        let nb = src_rgba[no + 2u64].to_f64() / 255.0
+                        let ny = 0.2126 * nr + 0.7152 * ng + 0.0722 * nb
+                        let idx = ((ky + 1) * 3 + (kx + 1)).to_u64()
+                        y_grid[idx] = ny
+                        if ny > max_ny { max_ny = ny }
+                        if ny < min_ny { min_ny = ny }
+                        let gw = if kx == 0 && ky == 0 { 0.25 } else if kx == 0 || ky == 0 { 0.125 } else { 0.0625 }
+                        sum_r += nr * gw
+                        sum_g += ng * gw
+                        sum_b += nb * gw
+                    }
+                }
+
+                let gx = (-y_grid[0u64] + y_grid[2u64] - 2.0 * y_grid[3u64] + 2.0 * y_grid[5u64] - y_grid[6u64] + y_grid[8u64]) * 0.25
+                let gy = (-y_grid[0u64] - 2.0 * y_grid[1u64] - y_grid[2u64] + y_grid[6u64] + 2.0 * y_grid[7u64] + y_grid[8u64]) * 0.25
+                let gmag = std.f64.hypot(gx, gy)
+
+                // Luminance-guided bright-edge mask: targets ONLY harsh bright specular bevel edges (Y > 0.70, never blurs midtones!)
+                let edge_ramp = std.f64.clamp((gmag - 0.065) / 0.16, 0.0, 1.0)
+                let bright_ramp = std.f64.clamp((max_ny - 0.71) / 0.20, 0.0, 1.0)
+                let contrast_spike = std.f64.clamp((max_ny - min_ny - 0.24) / 0.34, 0.0, 1.0)
+                let feather_w = std.f64.clamp(edge_ramp * bright_ramp * (0.62 + 0.38 * contrast_spike) * fth_s, 0.0, 0.86)
+
+                // Optical MTF edge feathering on harsh bright edges (Y > 0.71) paired with Leica midtone
+                // micro-contrast preservation on non-glaring midtones (0.06 < Y < 0.62) so atmospheric mist
+                // never softens stone, asphalt, or brushed-alloy micro-texture!
+                let mid_mask = std.f64.clamp((y_c - 0.04) / 0.14, 0.0, 1.0) * std.f64.clamp((0.68 - max_ny) / 0.18, 0.0, 1.0)
+                let clarity = 0.42 * mid_mask * (1.0 - feather_w)
+                fr = std.f64.clamp(std.f64.lerp(sr0, sum_r, feather_w) + (sr0 - sum_r) * clarity, 0.0, 1.0)
+                fg = std.f64.clamp(std.f64.lerp(sg0, sum_g, feather_w) + (sg0 - sum_g) * clarity, 0.0, 1.0)
+                fb = std.f64.clamp(std.f64.lerp(sb0, sum_b, feather_w) + (sb0 - sum_b) * clarity, 0.0, 1.0)
+
+                let ar_damp = 1.0 - 0.20 * edge_ramp * std.f64.clamp((y_c - 0.72) / 0.26, 0.0, 1.0) * fth_s
+                fr *= ar_damp
+                fg *= ar_damp
+                fb *= ar_damp
+
+                // Warm 35mm emulsion halation scatter from 4 diagonal +/-2px bright highlight taps
+                let hal_r: f64 = 0.0
+                let hal_g: f64 = 0.0
+                let hal_b: f64 = 0.0
+                let offs_x: [i32; 4] = [2, -2, 2, -2]
+                let offs_y: [i32; 4] = [1, -1, -2, 2]
+                for hi in 0u64..4u64 {
+                    let ho = ((py + offs_y[hi]).to_u64() * w.to_u64() + (px + offs_x[hi]).to_u64()) * 4u64
+                    let hr = src_rgba[ho + 0u64].to_f64() / 255.0
+                    let hg = src_rgba[ho + 1u64].to_f64() / 255.0
+                    let hb = src_rgba[ho + 2u64].to_f64() / 255.0
+                    let hy = 0.2126 * hr + 0.7152 * hg + 0.0722 * hb
+                    let ex = std.f64.max(0.0, hy - 0.72)
+                    hal_r += ex * 1.00
+                    hal_g += ex * 0.48
+                    hal_b += ex * 0.20
+                }
+                fr += hal_r * 0.25 * hal_s
+                fg += hal_g * 0.25 * hal_s
+                fb += hal_b * 0.25 * hal_s
+            }
+
+            // Volumetric atmospheric mist & Mie forward-scatter veil (stronger in upper/mid air, zero mud on dark foreground shadows!)
+            let lr = srgb_to_lin(fr)
+            let lg = srgb_to_lin(fg)
+            let lb = srgb_to_lin(fb)
+            let lin_y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
+            let mie_shaft = std.f64.exp(-((u_uv - 0.42) * 2.2) * ((u_uv - 0.42) * 2.2) - ((v_uv - 0.26) * 2.6) * ((v_uv - 0.26) * 2.6))
+            let mist_w = fog_s * (0.45 * sky_band + 0.35 * upper_fade + 0.55 * mie_shaft) * std.f64.clamp((lin_y + 0.03) / 0.14, 0.20, 1.0)
+            // Cool atmospheric mist + subtle warm Mie key shaft
+            let mist_r = 0.038 + 0.042 * mie_shaft
+            let mist_g = 0.046 + 0.036 * mie_shaft
+            let mist_b = 0.062 + 0.028 * mie_shaft
+            let vr = std.f64.lerp(lr, mist_r, mist_w)
+            let vg = std.f64.lerp(lg, mist_g, mist_w)
+            let vb = std.f64.lerp(lb, mist_b, mist_w)
+
+            // Convert back to sRGB domain and apply C1 soft-knee highlight shoulder compression (eliminates harsh Y > 225 white edge spikes!)
+            let sr = lin_to_srgb(vr)
+            let sg = lin_to_srgb(vg)
+            let sb = lin_to_srgb(vb)
+            let sy = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb
+            let out_r: f64 = sr
+            let out_g: f64 = sg
+            let out_b: f64 = sb
+            if sy > kn {
+                let comp_y = soft_knee_compress(sy, kn, ceil_v)
+                let scale = comp_y / std.f64.max(1e-6, sy)
+                // Gentle warm film roll-off at the top of the shoulder so specular edges feel cinematic, never chalk-white
+                let roll_t = std.f64.clamp((sy - kn) / std.f64.max(0.05, 1.0 - kn), 0.0, 1.0)
+                out_r = std.f64.min(ceil_v + 0.015, sr * scale * (1.0 + 0.022 * roll_t))
+                out_g = std.f64.min(ceil_v + 0.008, sg * scale * (1.0 + 0.004 * roll_t))
+                out_b = std.f64.min(ceil_v,         sb * scale * (1.0 - 0.028 * roll_t))
+            }
+
+            // AP-R14 OKLab chroma safety guard (<= oklab_cap)
+            let cr_l = srgb_to_lin(out_r)
+            let cg_l = srgb_to_lin(out_g)
+            let cb_l = srgb_to_lin(out_b)
+            let l_ = std.f64.cbrt(std.f64.max(0.0, 0.4122214708 * cr_l + 0.5363325363 * cg_l + 0.0514459929 * cb_l))
+            let m_ = std.f64.cbrt(std.f64.max(0.0, 0.2119034982 * cr_l + 0.6806995451 * cg_l + 0.1073969566 * cb_l))
+            let s_ = std.f64.cbrt(std.f64.max(0.0, 0.0883024619 * cr_l + 0.2817188376 * cg_l + 0.6299787005 * cb_l))
+            let ok_l = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_
+            let ok_a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_
+            let ok_b = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
+            let chroma = std.f64.hypot(ok_a, ok_b)
+            if chroma > cap && chroma > 1e-9 {
+                let sc = cap / chroma
+                let ca = ok_a * sc
+                let cb = ok_b * sc
+                let l2 = ok_l + 0.3963377774 * ca + 0.2158037573 * cb
+                let m2 = ok_l - 0.1055613458 * ca - 0.0638541728 * cb
+                let s2 = ok_l - 0.0894841775 * ca - 1.2914855480 * cb
+                out_r = lin_to_srgb(4.0767416621 * l2 * l2 * l2 - 3.3077115913 * m2 * m2 * m2 + 0.2309699292 * s2 * s2 * s2)
+                out_g = lin_to_srgb(-1.2684380046 * l2 * l2 * l2 + 2.6097574011 * m2 * m2 * m2 - 0.3413193965 * s2 * s2 * s2)
+                out_b = lin_to_srgb(-0.0041960863 * l2 * l2 * l2 - 0.7034186147 * m2 * m2 * m2 + 1.7076147010 * s2 * s2 * s2)
+            }
+
+            // Gentle 35mm fine optical micro-grain preserving natural 1/f^beta film spectral slope without clipping highlights
+            let h_seed = ((py.to_u64() * 1973u64 + px.to_u64() * 9277u64 + 1337u64) & 4294967295u64)
+            let hx1 = (h_seed ^ (h_seed >> 16u64)) * 1597334677u64
+            let hx2 = ((hx1 & 4294967295u64) ^ ((hx1 & 4294967295u64) >> 13u64)) * 668265261u64
+            let g_n = (((hx2 ^ (hx2 >> 15u64)) & 65535u64).to_f64() / 65536.0) - 0.5
+            let g_amp = 0.082 * std.f64.clamp(sy * 4.5, 0.38, 1.0) * std.f64.clamp((0.84 - sy) * 6.0, 0.0, 1.0)
+            out_r = std.f64.clamp(out_r + g_n * g_amp, 0.0, ceil_v)
+            out_g = std.f64.clamp(out_g + g_n * g_amp, 0.0, ceil_v)
+            out_b = std.f64.clamp(out_b + g_n * g_amp, 0.0, ceil_v)
+
+            dst_rgba[co + 0u64] = std.f64.clamp(std.f64.round(out_r * 255.0), 0.0, 255.0).to_u8()
+            dst_rgba[co + 1u64] = std.f64.clamp(std.f64.round(out_g * 255.0), 0.0, 255.0).to_u8()
+            dst_rgba[co + 2u64] = std.f64.clamp(std.f64.round(out_b * 255.0), 0.0, 255.0).to_u8()
+            dst_rgba[co + 3u64] = 255u8
+        }
+    }
+    0
+}
+
+@export("baa_measure_edge_glare")
+pub fn baa_measure_edge_glare(src_rgba: [u8], w: i32, h: i32, mut out_m: EdgeGlareMetrics) -> i32 {
+    measure_edge_glare_impl(src_rgba, w, h, mut out_m)
+}
+
+@export("baa_apply_ap_r17_optics")
+pub fn baa_apply_ap_r17_optics(
+    src_rgba: [u8],
+    mut dst_rgba: [u8],
+    w: i32,
+    h: i32,
+    fog_strength: f64,
+    feather_strength: f64,
+    knee: f64,
+    ceiling: f64,
+    halation_strength: f64,
+    oklab_cap: f64
+) -> i32 {
+    apply_ap_r17_optics_impl(src_rgba, mut dst_rgba, w, h, fog_strength, feather_strength, knee, ceiling, halation_strength, oklab_cap)
+}
+
+test "AP-R17 optics cuts harsh white edge glare by >= 85% on synthetic bevel streak" {
+    let w: i32 = 16
+    let h: i32 = 16
+    let src: Vec<u8> = []
+    let dst: Vec<u8> = []
+    for py in 0i32..h {
+        for px in 0i32..w {
+            // Dark car body with a harsh 2px clipped white grazing edge at px == 7..8
+            let v: u8 = if px == 7 || px == 8 { 255u8 } else { 22u8 }
+            src.push(v); src.push(v); src.push(v); src.push(255u8)
+            dst.push(0u8); dst.push(0u8); dst.push(0u8); dst.push(255u8)
+        }
+    }
+    let m_before = EdgeGlareMetrics {
+        edge_white_glare_ratio: 0.0, edge_luma_p99: 0.0, edge_luma_p95: 0.0,
+        global_white_clip_ratio: 0.0, mean_luma: 0.0, mean_edge_luma: 0.0,
+        edge_pixel_count: 0u64, glare_pixel_count: 0u64,
+    }
+    let m_after = m_before
+    let rc1 = measure_edge_glare_impl(src, w, h, mut m_before)
+    let rc2 = apply_ap_r17_optics_impl(src, mut dst, w, h, 0.14, 0.85, 0.72, 0.86, 0.18, 0.140)
+    let rc3 = measure_edge_glare_impl(dst, w, h, mut m_after)
+    assert rc1 == 0 && rc2 == 0 && rc3 == 0
+    assert m_before.edge_white_glare_ratio > 0.30
+    assert m_after.edge_white_glare_ratio <= m_before.edge_white_glare_ratio * 0.15
+    assert m_after.edge_luma_p99 < 224.0
+}

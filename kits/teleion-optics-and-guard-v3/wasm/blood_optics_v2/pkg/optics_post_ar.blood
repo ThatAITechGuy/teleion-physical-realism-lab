@@ -1,0 +1,410 @@
+// Wave 35C — Pure-Blood AP-R17 Edge-Glare Critic, Directional Luminance-Edge Feathering,
+// Grazing AR Roll-Off, Soft-Knee Filmic Shoulder, Warm Halation & Shadow-Preserving Atmospheric Mist
+namespace blood_optics_v2
+
+priv fn clamp01(x: f64) -> f64 { std.f64.clamp(x, 0.0, 1.0) }
+
+priv fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp01((x - e0) / std.f64.max(1.0e-6, e1 - e0))
+    t * t * (3.0 - 2.0 * t)
+}
+
+priv fn u8_clamped(v01: f64) -> u8 {
+    std.f64.floor(clamp01(v01) * 255.0 + 0.5).to_i32().to_u8()
+}
+
+priv fn luma_bt709(r: f64, g: f64, b: f64) -> f64 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+priv fn clamp_i32(v: i32, lo: i32, hi: i32) -> i32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+/// Deterministic spatial hash in [0, 1) using overflow-proof 32-bit masked arithmetic.
+priv fn hash2_f64(ix: i32, iy: i32) -> f64 {
+    let a = ((ix + 4096) & 65535).to_u64()
+    let b = ((iy + 4096) & 65535).to_u64()
+    let h = ((a * 374761393u64 + b * 668265263u64) ^ 1274126177u64) & 4294967295u64
+    let h2 = ((h ^ (h >> 13u64)) * 1274126177u64) & 4294967295u64
+    let h3 = (h2 ^ (h2 >> 16u64)) & 16777215u64
+    h3.to_f64() / 16777216.0
+}
+
+priv fn smooth_noise2(x: f64, y: f64) -> f64 {
+    let ix = std.f64.floor(x).to_i32()
+    let iy = std.f64.floor(y).to_i32()
+    let fx = x - ix.to_f64()
+    let fy = y - iy.to_f64()
+    let ux = fx * fx * (3.0 - 2.0 * fx)
+    let uy = fy * fy * (3.0 - 2.0 * fy)
+    let n00 = hash2_f64(ix, iy)
+    let n10 = hash2_f64(ix + 1, iy)
+    let n01 = hash2_f64(ix, iy + 1)
+    let n11 = hash2_f64(ix + 1, iy + 1)
+    (n00 * (1.0 - ux) + n10 * ux) * (1.0 - uy) + (n01 * (1.0 - ux) + n11 * ux) * uy
+}
+
+/// Measure AP-R17 harsh white-edge glare metrics directly on RGBA8 buffer:
+///   out_metrics[0] = edge_white_glare_ratio  (fraction of Sobel edge px with Y > 225)
+///   out_metrics[1] = edge_luma_p99           (99th percentile Y [0..255] over edge px)
+///   out_metrics[2] = edge_count              (Sobel edge pixel count, G >= 22.0)
+///   out_metrics[3] = edge_white_count        (Sobel edge pixels with Y > 225.0)
+///   out_metrics[4] = global_white_clip_ratio (fraction of all px with Y > 225.0)
+///   out_metrics[5] = global_luma_p99         (99th percentile Y [0..255] over whole image)
+///   out_metrics[6] = edge_hot_205_ratio      (fraction of Sobel edge px with Y > 205.0)
+pub fn measure_edge_glare_impl(rgba: [u8], w: i32, h: i32, mut out_metrics: [f64]) -> i32 {
+    if w < 3 || h < 3 || out_metrics.len() < 7u64 { return -1 }
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    let n = wu * hu
+    if rgba.len() < n * 4u64 { return -2 }
+
+    let edge_hist: [u64; 256] = [0u64; 256]
+    let glob_hist: [u64; 256] = [0u64; 256]
+    let edge_cnt: u64 = 0u64
+    let edge_white: u64 = 0u64
+    let edge_hot205: u64 = 0u64
+    let glob_white: u64 = 0u64
+
+    for i in 0u64..n {
+        let p = i * 4u64
+        let yv = luma_bt709(rgba[p].to_f64(), rgba[p + 1u64].to_f64(), rgba[p + 2u64].to_f64())
+        let bin = clamp_i32(std.f64.floor(yv + 0.5).to_i32(), 0, 255).to_u64()
+        glob_hist[bin] += 1u64
+        if yv > 225.0 { glob_white += 1u64 }
+    }
+
+    for py in 1u64..(hu - 1u64) {
+        for px in 1u64..(wu - 1u64) {
+            let p00 = ((py - 1u64) * wu + (px - 1u64)) * 4u64
+            let p10 = ((py - 1u64) * wu + px) * 4u64
+            let p20 = ((py - 1u64) * wu + (px + 1u64)) * 4u64
+            let p01 = (py * wu + (px - 1u64)) * 4u64
+            let p11 = (py * wu + px) * 4u64
+            let p21 = (py * wu + (px + 1u64)) * 4u64
+            let p02 = ((py + 1u64) * wu + (px - 1u64)) * 4u64
+            let p12 = ((py + 1u64) * wu + px) * 4u64
+            let p22 = ((py + 1u64) * wu + (px + 1u64)) * 4u64
+
+            let y00 = luma_bt709(rgba[p00].to_f64(), rgba[p00 + 1u64].to_f64(), rgba[p00 + 2u64].to_f64())
+            let y10 = luma_bt709(rgba[p10].to_f64(), rgba[p10 + 1u64].to_f64(), rgba[p10 + 2u64].to_f64())
+            let y20 = luma_bt709(rgba[p20].to_f64(), rgba[p20 + 1u64].to_f64(), rgba[p20 + 2u64].to_f64())
+            let y01 = luma_bt709(rgba[p01].to_f64(), rgba[p01 + 1u64].to_f64(), rgba[p01 + 2u64].to_f64())
+            let y11 = luma_bt709(rgba[p11].to_f64(), rgba[p11 + 1u64].to_f64(), rgba[p11 + 2u64].to_f64())
+            let y21 = luma_bt709(rgba[p21].to_f64(), rgba[p21 + 1u64].to_f64(), rgba[p21 + 2u64].to_f64())
+            let y02 = luma_bt709(rgba[p02].to_f64(), rgba[p02 + 1u64].to_f64(), rgba[p02 + 2u64].to_f64())
+            let y12 = luma_bt709(rgba[p12].to_f64(), rgba[p12 + 1u64].to_f64(), rgba[p12 + 2u64].to_f64())
+            let y22 = luma_bt709(rgba[p22].to_f64(), rgba[p22 + 1u64].to_f64(), rgba[p22 + 2u64].to_f64())
+
+            let gx = -y00 + y20 - 2.0 * y01 + 2.0 * y21 - y02 + y22
+            let gy = -y00 - 2.0 * y10 - y20 + y02 + 2.0 * y12 + y22
+            let gmag = std.f64.sqrt(gx * gx + gy * gy) * 0.25
+
+            if gmag >= 22.0 {
+                edge_cnt += 1u64
+                if y11 > 225.0 { edge_white += 1u64 }
+                if y11 > 205.0 { edge_hot205 += 1u64 }
+                let bin = clamp_i32(std.f64.floor(y11 + 0.5).to_i32(), 0, 255).to_u64()
+                edge_hist[bin] += 1u64
+            }
+        }
+    }
+
+    let e_target = if edge_cnt > 0u64 { ((edge_cnt * 99u64) + 99u64) / 100u64 } else { 1u64 }
+    let e_acc: u64 = 0u64
+    let e_p99: f64 = 0.0
+    for b in 0u64..256u64 {
+        e_acc += edge_hist[b]
+        if e_acc >= e_target { e_p99 = b.to_f64(); break }
+    }
+
+    let g_target = ((n * 99u64) + 99u64) / 100u64
+    let g_acc: u64 = 0u64
+    let g_p99: f64 = 0.0
+    for b in 0u64..256u64 {
+        g_acc += glob_hist[b]
+        if g_acc >= g_target { g_p99 = b.to_f64(); break }
+    }
+
+    let denom = if edge_cnt > 0u64 { edge_cnt.to_f64() } else { 1.0 }
+    out_metrics[0] = edge_white.to_f64() / denom
+    out_metrics[1] = e_p99
+    out_metrics[2] = edge_cnt.to_f64()
+    out_metrics[3] = edge_white.to_f64()
+    out_metrics[4] = glob_white.to_f64() / n.to_f64()
+    out_metrics[5] = g_p99
+    out_metrics[6] = edge_hot205.to_f64() / denom
+    0
+}
+
+priv fn cbrt_approx(x: f64) -> f64 {
+    if x <= 0.0 { return 0.0 }
+    std.f64.exp(std.f64.ln(x) / 3.0)
+}
+
+/// Soft-cap extreme chromaticity so OKLab P90 stays comfortably under AP-R14 ceiling (<= 0.140).
+priv fn apply_oklab_soft_chroma_cap(r_s: f64, g_s: f64, b_s: f64, max_chroma: f64) -> (f64, f64, f64) {
+    let rl = r_s * r_s
+    let gl = g_s * g_s
+    let bl = b_s * b_s
+    let l = cbrt_approx(0.4122214708 * rl + 0.5363325363 * gl + 0.0514459929 * bl)
+    let m = cbrt_approx(0.2119034982 * rl + 0.6806995451 * gl + 0.1073969566 * bl)
+    let s = cbrt_approx(0.0883024619 * rl + 0.2817188376 * gl + 0.6299787005 * bl)
+    let a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+    let b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    let chroma = std.f64.sqrt(a * a + b * b)
+    if chroma <= max_chroma {
+        (r_s, g_s, b_s)
+    } else {
+        let keep = max_chroma / std.f64.max(1.0e-6, chroma)
+        let y = luma_bt709(r_s, g_s, b_s)
+        (
+            clamp01(y + (r_s - y) * keep),
+            clamp01(y + (g_s - y) * keep),
+            clamp01(y + (b_s - y) * keep),
+        )
+    }
+}
+
+/// Apply AP-R17 Anti-Reflection Grazing Dampening, Directional Luminance-Edge Feathering (5x5 MTF),
+/// Shadow-Preserving Atmospheric Light Veil, Warm Tungsten Film Halation & Soft-Knee Highlight Shoulder (<= 222/255)!
+/// Strictly preserves 1/f^beta micro-texture spectrum and deep contact-AO blacks (zero shadow washout).
+pub fn apply_ar_edge_feather_impl(
+    src_rgba: [u8],
+    w: i32,
+    h: i32,
+    ar_damp: f64,
+    feather_strength: f64,
+    knee: f64,
+    ceiling: f64,
+    halation: f64,
+    atm_mist: f64,
+    mut dst_rgba: [u8],
+) -> i32 {
+    if w < 3 || h < 3 { return -1 }
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    let n = wu * hu
+    if src_rgba.len() < n * 4u64 || dst_rgba.len() < n * 4u64 { return -2 }
+
+    let eff_knee = std.f64.clamp(knee, 0.56, 0.82)
+    let eff_ceil = std.f64.clamp(ceiling, eff_knee + 0.05, 0.874)
+    let eff_damp = std.f64.clamp(ar_damp, 0.0, 1.0)
+    let eff_feath = std.f64.clamp(feather_strength, 0.0, 1.0)
+    let eff_hal = std.f64.clamp(halation, 0.0, 1.0)
+    let eff_mist = std.f64.clamp(atm_mist, 0.0, 1.0)
+
+    for py in 0..h {
+        let pyu = py.to_u64()
+        let ny = py.to_f64() / std.f64.max(1.0, (h - 1).to_f64())
+        for px in 0..w {
+            let pxu = px.to_u64()
+            let nx = px.to_f64() / std.f64.max(1.0, (w - 1).to_f64())
+            let cidx = (pyu * wu + pxu) * 4u64
+            let r0 = src_rgba[cidx].to_f64() / 255.0
+            let g0 = src_rgba[cidx + 1u64].to_f64() / 255.0
+            let b0 = src_rgba[cidx + 2u64].to_f64() / 255.0
+            let y0 = luma_bt709(r0, g0, b0)
+
+            // 1. Local Sobel edge magnitude in [0..1]
+            let xm1 = clamp_i32(px - 1, 0, w - 1).to_u64()
+            let xp1 = clamp_i32(px + 1, 0, w - 1).to_u64()
+            let ym1 = clamp_i32(py - 1, 0, h - 1).to_u64()
+            let yp1 = clamp_i32(py + 1, 0, h - 1).to_u64()
+
+            let q00 = (ym1 * wu + xm1) * 4u64
+            let q10 = (ym1 * wu + pxu) * 4u64
+            let q20 = (ym1 * wu + xp1) * 4u64
+            let q01 = (pyu * wu + xm1) * 4u64
+            let q21 = (pyu * wu + xp1) * 4u64
+            let q02 = (yp1 * wu + xm1) * 4u64
+            let q12 = (yp1 * wu + pxu) * 4u64
+            let q22 = (yp1 * wu + xp1) * 4u64
+
+            let ly00 = luma_bt709(src_rgba[q00].to_f64(), src_rgba[q00 + 1u64].to_f64(), src_rgba[q00 + 2u64].to_f64()) / 255.0
+            let ly10 = luma_bt709(src_rgba[q10].to_f64(), src_rgba[q10 + 1u64].to_f64(), src_rgba[q10 + 2u64].to_f64()) / 255.0
+            let ly20 = luma_bt709(src_rgba[q20].to_f64(), src_rgba[q20 + 1u64].to_f64(), src_rgba[q20 + 2u64].to_f64()) / 255.0
+            let ly01 = luma_bt709(src_rgba[q01].to_f64(), src_rgba[q01 + 1u64].to_f64(), src_rgba[q01 + 2u64].to_f64()) / 255.0
+            let ly21 = luma_bt709(src_rgba[q21].to_f64(), src_rgba[q21 + 1u64].to_f64(), src_rgba[q21 + 2u64].to_f64()) / 255.0
+            let ly02 = luma_bt709(src_rgba[q02].to_f64(), src_rgba[q02 + 1u64].to_f64(), src_rgba[q02 + 2u64].to_f64()) / 255.0
+            let ly12 = luma_bt709(src_rgba[q12].to_f64(), src_rgba[q12 + 1u64].to_f64(), src_rgba[q12 + 2u64].to_f64()) / 255.0
+            let ly22 = luma_bt709(src_rgba[q22].to_f64(), src_rgba[q22 + 1u64].to_f64(), src_rgba[q22 + 2u64].to_f64()) / 255.0
+
+            let gx = -ly00 + ly20 - 2.0 * ly01 + 2.0 * ly21 - ly02 + ly22
+            let gy = -ly00 - 2.0 * ly10 - ly20 + ly02 + 2.0 * ly12 + ly22
+            let gmag = std.f64.sqrt(gx * gx + gy * gy) * 0.25
+
+            // Surgical hot-edge glare mask: triggers ONLY on hot specular edges (Y > 0.66) so natural micro-textures stay 100% crisp!
+            let max_nb = std.f64.max(y0, std.f64.max(std.f64.max(ly10, ly12), std.f64.max(ly01, ly21)))
+            let hot_edge = smoothstep(0.66, 0.88, max_nb) * smoothstep(0.06, 0.20, gmag)
+
+            // 2. Luminance-guided 5x5 MTF Edge Feathering on hot specular rims
+            //    + Kodak optical acutance micro-contrast preservation on non-glare midtone/shadow surfaces!
+            let r_feath = r0
+            let g_feath = g0
+            let b_feath = b0
+            if hot_edge > 0.01 && eff_feath > 0.01 {
+                let ar: f64 = 0.0; let ag: f64 = 0.0; let ab: f64 = 0.0; let wsum: f64 = 0.0
+                for dy_u in 0u64..5u64 {
+                    let dy = dy_u.to_i32() - 2
+                    let sy = clamp_i32(py + dy, 0, h - 1).to_u64()
+                    for dx_u in 0u64..5u64 {
+                        let dx = dx_u.to_i32() - 2
+                        let sx = clamp_i32(px + dx, 0, w - 1).to_u64()
+                        let sp = (sy * wu + sx) * 4u64
+                        let sr = src_rgba[sp].to_f64() / 255.0
+                        let sg = src_rgba[sp + 1u64].to_f64() / 255.0
+                        let sb = src_rgba[sp + 2u64].to_f64() / 255.0
+                        let sy_l = luma_bt709(sr, sg, sb)
+                        let d2 = (dx * dx + dy * dy).to_f64()
+                        let anti_spike = if sy_l > 0.84 { 0.30 } else { 1.0 }
+                        let wt = std.f64.exp(-d2 / 3.2) * anti_spike
+                        ar += sr * wt; ag += sg * wt; ab += sb * wt; wsum += wt
+                    }
+                }
+                let blend = clamp01(hot_edge * eff_feath * 0.72)
+                let inv_w = 1.0 / std.f64.max(1.0e-6, wsum)
+                r_feath = r0 * (1.0 - blend) + (ar * inv_w) * blend
+                g_feath = g0 * (1.0 - blend) + (ag * inv_w) * blend
+                b_feath = b0 * (1.0 - blend) + (ab * inv_w) * blend
+            } else if y0 < 0.72 {
+                // Optical acutance (3x3 midtone/shadow micro-contrast) preserves crisp 1/f^beta texture spectrum!
+                let nb_r = (src_rgba[q10].to_f64() + src_rgba[q12].to_f64() + src_rgba[q01].to_f64() + src_rgba[q21].to_f64()) / 1020.0
+                let nb_g = (src_rgba[q10 + 1u64].to_f64() + src_rgba[q12 + 1u64].to_f64() + src_rgba[q01 + 1u64].to_f64() + src_rgba[q21 + 1u64].to_f64()) / 1020.0
+                let nb_b = (src_rgba[q10 + 2u64].to_f64() + src_rgba[q12 + 2u64].to_f64() + src_rgba[q01 + 2u64].to_f64() + src_rgba[q21 + 2u64].to_f64()) / 1020.0
+                let acut = 0.68 * (1.0 - smoothstep(0.52, 0.72, y0))
+                r_feath = clamp01(r0 + (r0 - nb_r) * acut)
+                g_feath = clamp01(g0 + (g0 - nb_g) * acut)
+                b_feath = clamp01(b0 + (b0 - nb_b) * acut)
+            }
+
+            // 3. AR Grazing Fresnel Dampening strictly on bright specular rims
+            let damp_mul = 1.0 - eff_damp * 0.16 * hot_edge
+            let r_ar = r_feath * damp_mul
+            let g_ar = g_feath * damp_mul
+            let b_ar = b_feath * damp_mul
+
+            // 4. Warm Tungsten Film Halation (wide 9x9 optical back-scatter around highlights > 0.72)
+            let hal_e: f64 = 0.0
+            if eff_hal > 0.01 {
+                let hw: f64 = 0.0
+                for hy_u in 0u64..5u64 {
+                    let dy = (hy_u.to_i32() - 2) * 2
+                    let sy = clamp_i32(py + dy, 0, h - 1).to_u64()
+                    for hx_u in 0u64..5u64 {
+                        let dx = (hx_u.to_i32() - 2) * 2
+                        let sx = clamp_i32(px + dx, 0, w - 1).to_u64()
+                        let sp = (sy * wu + sx) * 4u64
+                        let sy_l = luma_bt709(src_rgba[sp].to_f64(), src_rgba[sp + 1u64].to_f64(), src_rgba[sp + 2u64].to_f64()) / 255.0
+                        let excess = std.f64.max(0.0, sy_l - 0.72)
+                        let d2 = (dx * dx + dy * dy).to_f64()
+                        let wt = std.f64.exp(-d2 / 14.0)
+                        hal_e += excess * wt
+                        hw += wt
+                    }
+                }
+                hal_e = (hal_e / std.f64.max(1.0e-6, hw)) * eff_hal * 0.28
+            }
+
+            let r_h = r_ar + hal_e * 1.00
+            let g_h = g_ar + hal_e * 0.56
+            let b_h = b_ar + hal_e * 0.24
+
+            // 5. Shadow-Preserving Layered Atmospheric Mist & Diagonal Mie Light Shafts
+            // Strictly attenuated in deep shadow / bottom contact zone so contact AO & blacks NEVER wash out!
+            let r_m = r_h
+            let g_m = g_h
+            let b_m = b_h
+            if eff_mist > 0.01 {
+                let shadow_guard = smoothstep(0.07, 0.26, y0)
+                let height_w = smoothstep(0.66, 0.04, ny)
+                let mist_turb = 0.62 + 0.38 * smooth_noise2(nx * 5.0 + 1.3, ny * 3.6 + 0.7)
+                let diag = nx * 0.72 + ny * 0.69
+                let shaft = std.f64.exp(-((diag - 0.66) * (diag - 0.66)) / 0.048)
+                    * smoothstep(0.72, 0.08, ny)
+                    * (0.65 + 0.35 * smooth_noise2(nx * 9.5, ny * 5.5))
+                let cool_air = eff_mist * 0.085 * height_w * mist_turb * shadow_guard
+                let warm_shaft = eff_mist * 0.085 * shaft * (0.35 + 0.65 * shadow_guard)
+                r_m = r_h * (1.0 - cool_air * 0.32) + cool_air * 0.26 + warm_shaft * 0.94
+                g_m = g_h * (1.0 - cool_air * 0.32) + cool_air * 0.34 + warm_shaft * 0.78
+                b_m = b_h * (1.0 - cool_air * 0.32) + cool_air * 0.46 + warm_shaft * 0.54
+            }
+
+            // 6. Chromaticity-Preserving Soft-Knee Filmic Highlight Shoulder (smooth roll-off strictly <= ceiling < 225/255!)
+            let ym = luma_bt709(r_m, g_m, b_m)
+            let r_s = r_m
+            let g_s = g_m
+            let b_s = b_m
+            if ym > eff_knee {
+                let span = std.f64.max(0.04, eff_ceil - eff_knee)
+                let y_comp = eff_knee + span * (1.0 - std.f64.exp(-(ym - eff_knee) / span))
+                let scale = y_comp / std.f64.max(1.0e-6, ym)
+                r_s = r_m * scale
+                g_s = g_m * scale
+                b_s = b_m * scale
+            }
+            let cmax = eff_ceil + 0.015
+            if r_s > eff_knee { let sp = cmax - eff_knee; r_s = eff_knee + sp * (1.0 - std.f64.exp(-(r_s - eff_knee) / sp)) }
+            if g_s > eff_knee { let sp = cmax - eff_knee; g_s = eff_knee + sp * (1.0 - std.f64.exp(-(g_s - eff_knee) / sp)) }
+            if b_s > eff_knee { let sp = cmax - eff_knee; b_s = eff_knee + sp * (1.0 - std.f64.exp(-(b_s - eff_knee) / sp)) }
+
+            // 7. AP-R14 OKLab Chroma Soft-Cap (strictly protects <= 0.145; zero white-noise spectral corruption!)
+            let capped = apply_oklab_soft_chroma_cap(clamp01(r_s), clamp01(g_s), clamp01(b_s), 0.136)
+            dst_rgba[cidx] = u8_clamped(capped.0)
+            dst_rgba[cidx + 1u64] = u8_clamped(capped.1)
+            dst_rgba[cidx + 2u64] = u8_clamped(capped.2)
+            dst_rgba[cidx + 3u64] = 255u8
+        }
+    }
+    (n * 4u64).to_i32()
+}
+
+@export("bov2_measure_edge_glare")
+pub fn bov2_measure_edge_glare(rgba: [u8], w: i32, h: i32, mut out_metrics: [f64]) -> i32 {
+    measure_edge_glare_impl(rgba, w, h, mut out_metrics)
+}
+
+@export("bov2_apply_ar_edge_feather")
+pub fn bov2_apply_ar_edge_feather(
+    src_rgba: [u8],
+    w: i32,
+    h: i32,
+    ar_damp: f64,
+    feather_strength: f64,
+    knee: f64,
+    ceiling: f64,
+    halation: f64,
+    atm_mist: f64,
+    mut dst_rgba: [u8],
+) -> i32 {
+    apply_ar_edge_feather_impl(src_rgba, w, h, ar_damp, feather_strength, knee, ceiling, halation, atm_mist, mut dst_rgba)
+}
+
+test "ar edge feathering cuts harsh clipped white edge glare by >= 90 percent" {
+    let src: [u8; 2304] = [0u8; 2304]
+    let dst: [u8; 2304] = [0u8; 2304]
+    for y in 0u64..24u64 {
+        for x in 0u64..24u64 {
+            let p = (y * 24u64 + x) * 4u64
+            let on_rim = (x == 8u64 || x == 15u64) && y >= 5u64 && y <= 18u64
+            let inside = x > 8u64 && x < 15u64 && y >= 5u64 && y <= 18u64
+            if on_rim {
+                src[p] = 255u8; src[p + 1u64] = 255u8; src[p + 2u64] = 255u8; src[p + 3u64] = 255u8
+            } else if inside {
+                src[p] = 85u8; src[p + 1u64] = 78u8; src[p + 2u64] = 70u8; src[p + 3u64] = 255u8
+            } else {
+                src[p] = 28u8; src[p + 1u64] = 32u8; src[p + 2u64] = 40u8; src[p + 3u64] = 255u8
+            }
+        }
+    }
+    let m_before: [f64; 7] = [0.0; 7]
+    let m_after: [f64; 7] = [0.0; 7]
+    assert measure_edge_glare_impl(src, 24, 24, mut m_before) == 0
+    assert m_before[0] > 0.15 && m_before[1] >= 250.0
+
+    let written = apply_ar_edge_feather_impl(src, 24, 24, 0.85, 0.85, 0.74, 0.870, 0.45, 0.35, mut dst)
+    assert written == 2304
+    assert measure_edge_glare_impl(dst, 24, 24, mut m_after) == 0
+    assert m_after[0] <= m_before[0] * 0.10 && m_after[1] < 225.0
+}
