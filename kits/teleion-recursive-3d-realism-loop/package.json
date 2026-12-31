@@ -1,0 +1,11 @@
+{
+  "name": "teleion-recursive-3d-realism-loop",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Pure-Blood v0.0.28 zero-import Wasm recursive, recurrent, multi-faceted 3D realism learning system with 7-facet critic, Anti-Goodhart Pareto atomic rollback, and cross-scene episodic memory transfer.",
+  "scripts": {
+    "selftest": "python3 run_recursive_3d_realism_loop.py --self-test",
+    "run": "python3 run_recursive_3d_realism_loop.py"
+  }
+}

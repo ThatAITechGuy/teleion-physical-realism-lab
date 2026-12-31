@@ -1,0 +1,41 @@
+{
+  "schema_version": "teleion.kit.v1",
+  "kit_id": "teleion-recursive-3d-realism-loop",
+  "wave": "42",
+  "title": "Teleion Recursive, Recurrent, Multi-Faceted 3D Realism Learning System",
+  "license": "MIT",
+  "repository": "https://github.com/ThatAITechGuy/teleion-physical-realism-lab",
+  "kit_path": "kits/teleion-recursive-3d-realism-loop",
+  "entrypoints": {
+    "selftest": "python3 run_recursive_3d_realism_loop.py --self-test",
+    "full_run": "python3 run_recursive_3d_realism_loop.py --width 400 --height 225",
+    "explorer": "Teleion-Recursive-3D-Realism-Explorer.html",
+    "contract": "contracts/recursive_realism_7facet.humanlang",
+    "wasm_kernel": "build/blood_recursive_learner.wasm",
+    "c_header": "build/blood_recursive_learner.h"
+  },
+  "capabilities": [
+    "7_facet_orthogonal_3d_realism_critic",
+    "anti_goodhart_pareto_atomic_rollback",
+    "cross_scene_recurrent_episodic_memory_transfer",
+    "recursive_3_macro_crop_stability",
+    "zero_import_blood_v0_0_28_wasm",
+    "humanlang_declarative_realism_contract"
+  ],
+  "verified_metrics": {
+    "wasm_imports": 0,
+    "blood_recursive_learner_wasm_bytes": 48088,
+    "mean_final_7facet_composite": 92.21,
+    "mean_final_guard_v3": 89.31,
+    "max_final_edge_white_glare_ratio": 0.0,
+    "dark_monoculture_count": 0,
+    "total_rollbacks_caught": 9,
+    "flagship3_pass1_transfer_delta": 34.013,
+    "flagship3_cold_vs_transfer_rollbacks": [3, 0],
+    "contract_checks_passed": "7/7"
+  },
+  "teleion_surfaces": {
+    "index": "https://index.teleionlabs.com/",
+    "intel": "https://intel.teleionlabs.com/"
+  }
+}

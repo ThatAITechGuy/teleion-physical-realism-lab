@@ -1,0 +1,27 @@
+{
+  "schema_version": "teleion.blood_recursive_learner_build.v1",
+  "license": "MIT",
+  "compiler": "blood 0.0.28 (#43475fb3, store vintage #b6a0044a)",
+  "target": "wasm32-unknown-unknown",
+  "modules": [
+    "flagship_raytracer.blood",
+    "recursive_learner.blood"
+  ],
+  "wasm_file": "build/blood_recursive_learner.wasm",
+  "header_file": "build/blood_recursive_learner.h",
+  "wasm_bytes": 48088,
+  "wasm_sha256": "78feaa0a4d35d136caa86c6915d40f4baff01e6c22735fd7f12a0c6fa9853804",
+  "check_summary": "ok: check",
+  "test_summary": "ok listed=0 picked=2 executed=2 passed=2 failed=0 skipped=0 refused=0",
+  "lint_summary": "ok: 0 lint findings",
+  "vendor_wasms": {
+    "blood_optics_v2.wasm": {
+      "bytes": 40051,
+      "sha256": "83179dd7e1e9e111378a0e2bbd0eba44212c5926a89dc198a1de4adface64c0a"
+    },
+    "blood_guard_v3.wasm": {
+      "bytes": 26665,
+      "sha256": "b6eb3445e624bbffe0ab3813d74ff37e33181abdcf12750ec58b8f32c804606d"
+    }
+  }
+}

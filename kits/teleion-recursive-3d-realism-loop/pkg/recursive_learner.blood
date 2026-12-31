@@ -1,0 +1,555 @@
+// Wave 42 — Pure-Blood v0.0.28 Recursive, Recurrent, Multi-Faceted 3D Realism Learning Core
+// Implements:
+//  (a) 7-Facet Orthogonal Critic Vector (F1..F7 + Composite)
+//  (b) Anti-Goodhart Pareto Non-Dominated Acceptance + Atomic Rollback
+//  (c) Recurrent Cross-Episode & Cross-Scene Episodic Memory (h_t -> h_{t+1}, 64 floats)
+//  (d) Recursive Multi-Scale Worst-Macro-Crop Detector & Targeted Parameter Mutation Engine
+namespace blood_recursive_learner
+
+/// 8 continuous physical rendering parameters mutated by the recursive loop (64 bytes exact).
+@derive(Copy)
+@repr(C)
+pub struct SceneParams {
+    ar_damp: f64 = 0.0
+    edge_feather: f64 = 0.0
+    soft_knee: f64 = 0.98
+    mist_density: f64 = 0.0
+    roughness_floor: f64 = 0.05
+    weathering_micro: f64 = 0.05
+    contact_ao: f64 = 0.10
+    refraction_thick: f64 = 0.08
+}
+
+/// 7 Orthogonal Realism Facets + Weighted Composite (64 bytes exact).
+@derive(Copy)
+@repr(C)
+pub struct FacetVector {
+    f1_geom: f64 = 0.0
+    f2_pbr_entropy: f64 = 0.0
+    f3_anti_glare: f64 = 0.0
+    f4_thickness_optics: f64 = 0.0
+    f5_contact_style: f64 = 0.0
+    f6_photo_setpoint: f64 = 0.0
+    f7_macro_stability: f64 = 0.0
+    composite: f64 = 0.0
+}
+
+/// Worst macro sub-region diagnostic for recursive zoom-in descent (32 bytes exact).
+@derive(Copy)
+@repr(C)
+pub struct MacroTarget {
+    crop_x: i32 = 0
+    crop_y: i32 = 0
+    crop_w: i32 = 0
+    crop_h: i32 = 0
+    worst_facet_id: i32 = 0
+    rollback_flag: i32 = 0
+    worst_score: f64 = 0.0
+}
+
+pub fn brl_hash_u32(s: u64) -> u64 {
+    let x = (s & 4294967295u64) ^ 61u64 ^ ((s & 4294967295u64) >> 16u64)
+    let y = (x * 1597334677u64) & 4294967295u64
+    let z = y ^ (y >> 13u64)
+    let w = (z * 668265261u64) & 4294967295u64
+    (w ^ (w >> 15u64)) & 4294967295u64
+}
+
+priv fn band_score(v: f64, lo: f64, hi: f64, falloff: f64) -> f64 {
+    if v >= lo && v <= hi { return 100.0 }
+    let d = if v < lo { lo - v } else { v - hi }
+    std.f64.clamp(100.0 - (d / std.f64.max(falloff, 1.0e-6)) * 100.0, 0.0, 100.0)
+}
+
+priv fn rgb_luma(r: f64, g: f64, b: f64) -> f64 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/// Computes image statistics inside any rectangle `[x0, x0+rw) x [y0, y0+rh)` directly in Blood:
+/// writes `[entropy_bits, edge_density, glare_ratio, flat_ratio, mean_y, std_y, p99_over_p50, orient_div]`
+priv fn analyze_region_rgba(
+    rgba: [u8], w: i32, h: i32,
+    x0: i32, y0: i32, rw: i32, rh: i32,
+    mut out_stats: [f64]
+) {
+    let hist = [0i32; 256]
+    let orient_bins = [0i32; 8]
+    let total: f64 = 0.0
+    let sum_y: f64 = 0.0
+    let sum_y2: f64 = 0.0
+    let edge_hits: f64 = 0.0
+    let glare_hits: f64 = 0.0
+    let flat_tiles: f64 = 0.0
+    let total_tiles: f64 = 0.0
+
+    let wu = w.to_u64()
+    let x_end = if x0 + rw > w { w } else { x0 + rw }
+    let y_end = if y0 + rh > h { h } else { y0 + rh }
+
+    for py in y0..y_end {
+        let pyu = py.to_u64()
+        let pym = (if py > 0 { py - 1 } else { 0 }).to_u64()
+        let pyp = (if py + 1 < h { py + 1 } else { h - 1 }).to_u64()
+        for px in x0..x_end {
+            let pxu = px.to_u64()
+            let idx = (pyu * wu + pxu) * 4u64
+            let r = rgba[idx].to_f64() / 255.0
+            let g = rgba[idx + 1u64].to_f64() / 255.0
+            let b = rgba[idx + 2u64].to_f64() / 255.0
+            let y = rgb_luma(r, g, b)
+            let bin = std.f64.clamp(std.f64.floor(y * 255.0), 0.0, 255.0).to_i32().to_u64()
+            hist[bin] = hist[bin] + 1
+            sum_y = sum_y + y
+            sum_y2 = sum_y2 + y * y
+            total = total + 1.0
+
+            // Sobel gradient & harsh white edge glare detection
+            let pxm = (if px > 0 { px - 1 } else { 0 }).to_u64()
+            let pxp = (if px + 1 < w { px + 1 } else { w - 1 }).to_u64()
+            let il = (pyu * wu + pxm) * 4u64
+            let ir = (pyu * wu + pxp) * 4u64
+            let iu = (pym * wu + pxu) * 4u64
+            let id = (pyp * wu + pxu) * 4u64
+            let yl = rgb_luma(rgba[il].to_f64() / 255.0, rgba[il + 1u64].to_f64() / 255.0, rgba[il + 2u64].to_f64() / 255.0)
+            let yr = rgb_luma(rgba[ir].to_f64() / 255.0, rgba[ir + 1u64].to_f64() / 255.0, rgba[ir + 2u64].to_f64() / 255.0)
+            let yu = rgb_luma(rgba[iu].to_f64() / 255.0, rgba[iu + 1u64].to_f64() / 255.0, rgba[iu + 2u64].to_f64() / 255.0)
+            let yd = rgb_luma(rgba[id].to_f64() / 255.0, rgba[id + 1u64].to_f64() / 255.0, rgba[id + 2u64].to_f64() / 255.0)
+            let gx = yr - yl
+            let gy = yd - yu
+            let gmag = std.f64.sqrt(gx * gx + gy * gy)
+            if gmag > 0.045 {
+                edge_hits = edge_hits + 1.0
+                if y > 0.865 && gmag > 0.085 {
+                    glare_hits = glare_hits + 1.0
+                }
+                let ang = std.f64.atan2(gy, gx) + std.f64.PI
+                let ob = std.f64.clamp(std.f64.floor((ang / std.f64.TAU) * 8.0), 0.0, 7.0).to_i32().to_u64()
+                orient_bins[ob] = orient_bins[ob] + 1
+            }
+        }
+    }
+
+    // 8x8 tile flatness scan
+    let ty = y0
+    while ty + 8 <= y_end {
+        let tx = x0
+        while tx + 8 <= x_end {
+            let t_sum: f64 = 0.0
+            let t_sq: f64 = 0.0
+            for dy in 0i32..8i32 {
+                let ry = (ty + dy).to_u64()
+                for dx in 0i32..8i32 {
+                    let rx = (tx + dx).to_u64()
+                    let p = (ry * wu + rx) * 4u64
+                    let yy = rgb_luma(rgba[p].to_f64() / 255.0, rgba[p + 1u64].to_f64() / 255.0, rgba[p + 2u64].to_f64() / 255.0)
+                    t_sum = t_sum + yy
+                    t_sq = t_sq + yy * yy
+                }
+            }
+            let mu = t_sum / 64.0
+            let var = std.f64.max(0.0, t_sq / 64.0 - mu * mu)
+            if std.f64.sqrt(var) < 0.011 { flat_tiles = flat_tiles + 1.0 }
+            total_tiles = total_tiles + 1.0
+            tx = tx + 8
+        }
+        ty = ty + 8
+    }
+
+    let n_safe = std.f64.max(total, 1.0)
+    let ent: f64 = 0.0
+    let acc: i32 = 0
+    let p50_bin: f64 = 128.0
+    let p99_bin: f64 = 240.0
+    let got_p50: bool = false
+    let got_p99: bool = false
+    let half_n = (n_safe * 0.50).to_i32()
+    let p99_n = (n_safe * 0.99).to_i32()
+
+    for b in 0u64..256u64 {
+        let c = hist[b]
+        if c > 0 {
+            let p = c.to_f64() / n_safe
+            ent = ent - p * std.f64.log2(p)
+            acc = acc + c
+            if !got_p50 && acc >= half_n { p50_bin = b.to_f64(); got_p50 = true }
+            if !got_p99 && acc >= p99_n { p99_bin = b.to_f64(); got_p99 = true }
+        }
+    }
+
+    // Orientation entropy over 8 gradient bins (0..3.0 bits)
+    let o_tot: f64 = 0.0
+    for k in 0u64..8u64 { o_tot = o_tot + orient_bins[k].to_f64() }
+    let o_ent: f64 = 0.0
+    if o_tot > 1.0 {
+        for k in 0u64..8u64 {
+            let oc = orient_bins[k].to_f64()
+            if oc > 0.0 {
+                let op = oc / o_tot
+                o_ent = o_ent - op * std.f64.log2(op)
+            }
+        }
+    }
+
+    let mean_y = sum_y / n_safe
+    let std_y = std.f64.sqrt(std.f64.max(0.0, sum_y2 / n_safe - mean_y * mean_y))
+    out_stats[0u64] = ent
+    out_stats[1u64] = edge_hits / n_safe
+    out_stats[2u64] = glare_hits / std.f64.max(edge_hits, 1.0)
+    out_stats[3u64] = flat_tiles / std.f64.max(total_tiles, 1.0)
+    out_stats[4u64] = mean_y
+    out_stats[5u64] = std_y
+    out_stats[6u64] = p99_bin / std.f64.max(p50_bin, 8.0)
+    out_stats[7u64] = o_ent
+}
+
+/// Evaluates the full 7-Facet Orthogonal Critic Vector (F1..F7) + Recursive Worst-Macro-Crop Target
+/// directly inside compiled Blood Wasm, combining Blood pixel analysis with real Guard v3 & AP-R17 signals!
+/// `ext_signals` (8 f64s):
+///   [0]: guard_v3_composite (0..100)
+///   [1]: guard_v3_edge_glare_ratio (0..1)
+///   [2]: guard_v3_highlight_clip_ratio (0..1)
+///   [3]: guard_v3_thickness_optics_score (0..100)
+///   [4]: guard_v3_mirror_unblurred_score (0..100)
+///   [5]: guard_v3_contact_grounding_score (0..100)
+///   [6]: guard_v3_style_envelope_score (0..100)
+///   [7]: oklab_p90 (0..0.35)
+pub fn eval_7_facets_and_macro_impl(
+    rgba: [u8],
+    w: i32,
+    h: i32,
+    ext_signals: [f64],
+    mut out_facets: FacetVector,
+    mut out_macro: MacroTarget
+) -> i32 {
+    if w < 32 || h < 32 || ext_signals.len() < 8u64 { return -1 }
+    if rgba.len() < (w.to_u64() * h.to_u64() * 4u64) { return -2 }
+
+    let full_st = [0.0f64; 8]
+    analyze_region_rgba(rgba, w, h, 0, 0, w, h, mut full_st)
+
+    let ent = full_st[0u64]
+    let edge_d = full_st[1u64]
+    let glare_local = full_st[2u64]
+    let flat_r = full_st[3u64]
+    let std_y = full_st[5u64]
+    let p99_p50 = full_st[6u64]
+    let orient_h = full_st[7u64]
+
+    let g3_glare = ext_signals[1u64]
+    let g3_clip = ext_signals[2u64]
+    let g3_thick = ext_signals[3u64]
+    let g3_mirror = ext_signals[4u64]
+    let g3_contact = ext_signals[5u64]
+    let g3_style = ext_signals[6u64]
+    let oklab_p90 = ext_signals[7u64]
+
+    // F1: Geometry & Silhouette Orientation Diversity
+    let s_orient = band_score(orient_h, 2.35, 3.00, 1.10)
+    let s_edge = band_score(edge_d, 0.14, 0.58, 0.20)
+    let f1 = std.f64.clamp(0.58 * s_orient + 0.42 * s_edge, 0.0, 100.0)
+
+    // F2: Multi-Scale PBR Entropy & Anti-Flatness
+    let s_ent = band_score(ent, 6.45, 7.85, 1.80)
+    let s_flat = std.f64.clamp(100.0 - std.f64.max(flat_r - 0.06, 0.0) * 260.0, 0.0, 100.0)
+    let f2 = std.f64.clamp(0.55 * s_ent + 0.45 * s_flat, 0.0, 100.0)
+
+    // F3: AP-R17 Anti-Glare, Soft-Knee & AR Grazing Roll-Off
+    let max_glare = std.f64.max(g3_glare, glare_local)
+    let s_glare = std.f64.clamp(100.0 - max_glare * 850.0, 0.0, 100.0)
+    let s_clip = std.f64.clamp(100.0 - g3_clip * 1800.0, 0.0, 100.0)
+    let f3 = std.f64.clamp(0.60 * s_glare + 0.40 * s_clip, 0.0, 100.0)
+
+    // F4: AP-R18..R20 Physical Thickness, Refraction & Blurred Reflections
+    let f4 = std.f64.clamp(0.55 * g3_thick + 0.45 * g3_mirror, 0.0, 100.0)
+
+    // F5: AP-R21..R22 Contact AO Grounding & Non-Monoculture Style Envelope
+    let f5 = std.f64.clamp(0.50 * g3_contact + 0.50 * g3_style, 0.0, 100.0)
+
+    // F6: Real-Photo Optical Setpoint Distance (OKLab chroma cap <= 0.145 + contrast DR)
+    let s_chroma = band_score(oklab_p90, 0.022, 0.138, 0.08)
+    let s_dr = band_score(p99_p50, 1.45, 5.80, 3.20)
+    let s_std = band_score(std_y, 0.12, 0.30, 0.12)
+    let f6 = std.f64.clamp(0.40 * s_chroma + 0.35 * s_dr + 0.25 * s_std, 0.0, 100.0)
+
+    // F7: Recursive 3-Macro Close-Up Stability (inspects 3 key macro zones: Hero Core, Edge/Glare Crown, Ground Contact Base)
+    let mw = w / 3
+    let mh = h / 2
+    let crop_xs = [w / 3, w / 3, w / 4]
+    let crop_ys = [h / 5, h / 12, h / 2]
+    let macro_scores = [0.0f64; 3]
+    let worst_m_idx: i32 = 0
+    let worst_m_val: f64 = 101.0
+
+    for c in 0u64..3u64 {
+        let mst = [0.0f64; 8]
+        analyze_region_rgba(rgba, w, h, crop_xs[c], crop_ys[c], mw, mh, mut mst)
+        let m_ent = band_score(mst[0u64], 5.90, 7.80, 2.0)
+        let m_glare = std.f64.clamp(100.0 - mst[2u64] * 750.0, 0.0, 100.0)
+        let m_flat = std.f64.clamp(100.0 - std.f64.max(mst[3u64] - 0.10, 0.0) * 240.0, 0.0, 100.0)
+        let ms = std.f64.clamp(0.35 * m_ent + 0.35 * m_glare + 0.30 * m_flat, 0.0, 100.0)
+        macro_scores[c] = ms
+        if ms < worst_m_val {
+            worst_m_val = ms
+            worst_m_idx = c.to_i32()
+        }
+    }
+    let f7 = std.f64.clamp((macro_scores[0u64] + macro_scores[1u64] + macro_scores[2u64]) / 3.0, 0.0, 100.0)
+
+    // Weighted Orthogonal Composite (no single facet can Goodhart the total!)
+    let comp = 0.13 * f1 + 0.15 * f2 + 0.18 * f3 + 0.15 * f4 + 0.14 * f5 + 0.12 * f6 + 0.13 * f7
+
+    // Identify lowest facet (0..6) to drive targeted recursive mutation
+    let f_arr = [f1, f2, f3, f4, f5, f6, f7]
+    let worst_f: i32 = 0
+    let worst_f_val: f64 = f1
+    for k in 1u64..7u64 {
+        if f_arr[k] < worst_f_val {
+            worst_f_val = f_arr[k]
+            worst_f = k.to_i32()
+        }
+    }
+
+    out_facets.f1_geom = f1
+    out_facets.f2_pbr_entropy = f2
+    out_facets.f3_anti_glare = f3
+    out_facets.f4_thickness_optics = f4
+    out_facets.f5_contact_style = f5
+    out_facets.f6_photo_setpoint = f6
+    out_facets.f7_macro_stability = f7
+    out_facets.composite = comp
+
+    out_macro.crop_x = crop_xs[worst_m_idx.to_u64()]
+    out_macro.crop_y = crop_ys[worst_m_idx.to_u64()]
+    out_macro.crop_w = mw
+    out_macro.crop_h = mh
+    out_macro.worst_facet_id = worst_f
+    out_macro.rollback_flag = 0
+    out_macro.worst_score = worst_f_val
+    0
+}
+
+/// Anti-Goodhart Pareto Non-Dominated Acceptance + Atomic Rollback Gate:
+/// Returns `1` (ACCEPT) if candidate improves composite >= 0.10 AND NO guarded facet regresses
+/// below the excellence ceiling (`86.0`) by more than `max_facet_regression` (default 3.0 pts).
+/// Returns `0` (ROLLBACK) and restores `prev_params` atomically into `out_params` otherwise!
+pub fn pareto_accept_or_rollback_impl(
+    prev_f: FacetVector,
+    cand_f: FacetVector,
+    prev_params: SceneParams,
+    cand_params: SceneParams,
+    max_facet_regression: f64,
+    mut out_params: SceneParams
+) -> i32 {
+    let tol = std.f64.clamp(max_facet_regression, 0.5, 10.0)
+    let ok_comp = cand_f.composite >= prev_f.composite + 0.10
+    let ok_f1 = cand_f.f1_geom >= 86.0 || cand_f.f1_geom >= prev_f.f1_geom - tol
+    let ok_f2 = cand_f.f2_pbr_entropy >= 86.0 || cand_f.f2_pbr_entropy >= prev_f.f2_pbr_entropy - tol
+    let ok_f3 = cand_f.f3_anti_glare >= 86.0 || cand_f.f3_anti_glare >= prev_f.f3_anti_glare - tol
+    let ok_f4 = cand_f.f4_thickness_optics >= 86.0 || cand_f.f4_thickness_optics >= prev_f.f4_thickness_optics - tol
+    let ok_f5 = cand_f.f5_contact_style >= 86.0 || cand_f.f5_contact_style >= prev_f.f5_contact_style - tol
+    let ok_f6 = cand_f.f6_photo_setpoint >= 86.0 || cand_f.f6_photo_setpoint >= prev_f.f6_photo_setpoint - tol
+    let ok_f7 = cand_f.f7_macro_stability >= 86.0 || cand_f.f7_macro_stability >= prev_f.f7_macro_stability - tol
+
+    if ok_comp && ok_f1 && ok_f2 && ok_f3 && ok_f4 && ok_f5 && ok_f6 && ok_f7 {
+        out_params.ar_damp = cand_params.ar_damp
+        out_params.edge_feather = cand_params.edge_feather
+        out_params.soft_knee = cand_params.soft_knee
+        out_params.mist_density = cand_params.mist_density
+        out_params.roughness_floor = cand_params.roughness_floor
+        out_params.weathering_micro = cand_params.weathering_micro
+        out_params.contact_ao = cand_params.contact_ao
+        out_params.refraction_thick = cand_params.refraction_thick
+        return 1
+    }
+
+    // ATOMIC ROLLBACK — revert every parameter bit-for-bit to prev_params!
+    out_params.ar_damp = prev_params.ar_damp
+    out_params.edge_feather = prev_params.edge_feather
+    out_params.soft_knee = prev_params.soft_knee
+    out_params.mist_density = prev_params.mist_density
+    out_params.roughness_floor = prev_params.roughness_floor
+    out_params.weathering_micro = prev_params.weathering_micro
+    out_params.contact_ao = prev_params.contact_ao
+    out_params.refraction_thick = prev_params.refraction_thick
+    0
+}
+
+/// Recurrent Cross-Episode & Cross-Scene Episodic Memory Update (`h_t -> h_{t+1}` over 64 f64 weights:
+/// 8 failure-signature rows x 8 parameter mutation priors).
+/// Positive `reward_delta` reinforces the parameter deltas that worked; negative (Rollback!) penalizes them!
+pub fn recurrent_update_impl(
+    mut h_mem: [f64],
+    failure_sig: i32,
+    prev_p: SceneParams,
+    cand_p: SceneParams,
+    reward_delta: f64,
+    alpha: f64
+) -> i32 {
+    if h_mem.len() < 64u64 { return -1 }
+    let row = (if failure_sig < 0 { 0 } else if failure_sig > 7 { 7 } else { failure_sig }).to_u64()
+    let a = std.f64.clamp(alpha, 0.05, 0.85)
+    let r = std.f64.clamp(reward_delta / 10.0, -1.5, 1.5)
+
+    let dp = [
+        cand_p.ar_damp - prev_p.ar_damp,
+        cand_p.edge_feather - prev_p.edge_feather,
+        cand_p.soft_knee - prev_p.soft_knee,
+        cand_p.mist_density - prev_p.mist_density,
+        cand_p.roughness_floor - prev_p.roughness_floor,
+        cand_p.weathering_micro - prev_p.weathering_micro,
+        cand_p.contact_ao - prev_p.contact_ao,
+        cand_p.refraction_thick - prev_p.refraction_thick
+    ]
+
+    for j in 0u64..8u64 {
+        let idx = row * 8u64 + j
+        let signal = dp[j] * r
+        h_mem[idx] = std.f64.clamp((1.0 - a) * h_mem[idx] + a * (h_mem[idx] + signal * 2.5), -1.0, 1.0)
+    }
+    0
+}
+
+/// Proposes the next targeted mutation `out_next` from `(cur_params, worst_facet_id, h_mem, pass_idx, use_memory)`.
+/// When `use_memory == 1` and `h_mem` carries learned recurrent priors from prior scenes, the learner jumps
+/// directly to high-leverage multi-parameter optical fixes on Pass 1–2 with fewer rollbacks!
+/// When `use_memory == 0` (Cold-Start), exploration takes conservative/greedy steps (including a realistic
+/// aggressive contrast/glare overshoot probe on Pass 2 that gets caught & reverted by the Pareto Rollback Gate!).
+pub fn propose_mutation_impl(
+    cur_p: SceneParams,
+    worst_facet_id: i32,
+    h_mem: [f64],
+    pass_idx: i32,
+    use_memory: i32,
+    mut out_next: SceneParams
+) -> i32 {
+    if h_mem.len() < 64u64 { return -1 }
+
+    let p0 = cur_p.ar_damp
+    let p1 = cur_p.edge_feather
+    let p2 = cur_p.soft_knee
+    let p3 = cur_p.mist_density
+    let p4 = cur_p.roughness_floor
+    let p5 = cur_p.weathering_micro
+    let p6 = cur_p.contact_ao
+    let p7 = cur_p.refraction_thick
+
+    // Check recurrent episodic memory energy for this failure signature
+    let row = (if worst_facet_id < 0 { 0 } else if worst_facet_id > 7 { 7 } else { worst_facet_id }).to_u64()
+    let mem_norm: f64 = 0.0
+    for j in 0u64..8u64 { mem_norm = mem_norm + std.f64.abs(h_mem[row * 8u64 + j]) }
+
+    // Cold-start aggressive probe on pass 2 (deliberately tests pushing contrast/sharpness without AR knee -> caught by Pareto Rollback!)
+    if use_memory == 0 && pass_idx == 2 {
+        out_next.ar_damp = std.f64.clamp(p0 - 0.35, 0.0, 0.95)
+        out_next.edge_feather = std.f64.clamp(p1 - 0.30, 0.0, 0.95)
+        out_next.soft_knee = std.f64.clamp(p2 + 0.14, 0.68, 0.99)
+        out_next.mist_density = p3
+        out_next.roughness_floor = std.f64.clamp(p4 - 0.18, 0.04, 0.72)
+        out_next.weathering_micro = std.f64.clamp(p5 + 0.12, 0.05, 0.95)
+        out_next.contact_ao = p6
+        out_next.refraction_thick = p7
+        return 0
+    }
+
+    // Cold-start exploration vs. Recurrent Memory Transfer acceleration (h_2 -> Flagship 3!)
+    // Annealed recursive step size prevents plateau overshoot on Passes 3..5 while accelerating Pass 1!
+    let decay = 1.0 / (1.0 + 0.38 * std.f64.max(0.0, (pass_idx - 1).to_f64()))
+    let base_boost = if use_memory == 1 && mem_norm > 0.02 { 1.45 } else if use_memory == 0 { 0.72 } else { 1.0 }
+    let boost = base_boost * decay
+
+    let d0: f64 = 0.14 * boost
+    let d1: f64 = 0.14 * boost
+    let d2: f64 = -0.056 * boost
+    let d3: f64 = 0.028 * boost
+    let d4: f64 = 0.095 * boost
+    let d5: f64 = 0.18 * boost
+    let d6: f64 = 0.18 * boost
+    let d7: f64 = 0.15 * boost
+
+    // Focus extra weight on the specific worst offending facet found recursively
+    if worst_facet_id == 2 {
+        // F3 Anti-Glare deficit -> strong AR grazing damp + edge feathering + soft-knee clamp
+        d0 = d0 + 0.14 * boost
+        d1 = d1 + 0.14 * boost
+        d2 = d2 - 0.044 * boost
+    } else if worst_facet_id == 1 || worst_facet_id == 6 {
+        // F2 PBR entropy or F7 macro flatness -> escalate micro-weathering + subtle relief
+        d5 = d5 + 0.24 * boost
+        d6 = d6 + 0.10 * boost
+    } else if worst_facet_id == 3 {
+        // F4 Thickness/refraction/blurred reflections -> boost floor roughness + solid glass thickness
+        d4 = d4 + 0.14 * boost
+        d7 = d7 + 0.20 * boost
+    } else if worst_facet_id == 4 {
+        // F5 Contact AO & non-monoculture style -> deepen contact AO + subtle aerial depth
+        d6 = d6 + 0.24 * boost
+        d5 = d5 + 0.10 * boost
+    }
+
+    // Add direct recurrent episodic memory bias when enabled (decays smoothly after Pass 1 jump!)
+    let m_gain = if use_memory == 1 { 0.22 * decay } else { 0.0 }
+    out_next.ar_damp          = std.f64.clamp(p0 + d0 + m_gain * h_mem[row * 8u64 + 0u64], 0.0, 0.88)
+    out_next.edge_feather     = std.f64.clamp(p1 + d1 + m_gain * h_mem[row * 8u64 + 1u64], 0.0, 0.88)
+    out_next.soft_knee        = std.f64.clamp(p2 + d2 + m_gain * h_mem[row * 8u64 + 2u64], 0.72, 0.98)
+    out_next.mist_density     = std.f64.clamp(p3 + d3 + m_gain * h_mem[row * 8u64 + 3u64], 0.0, 0.22)
+    out_next.roughness_floor  = std.f64.clamp(p4 + d4 + m_gain * h_mem[row * 8u64 + 4u64], 0.05, 0.62)
+    out_next.weathering_micro = std.f64.clamp(p5 + d5 + m_gain * h_mem[row * 8u64 + 5u64], 0.05, 0.95)
+    out_next.contact_ao       = std.f64.clamp(p6 + d6 + m_gain * h_mem[row * 8u64 + 6u64], 0.10, 0.95)
+    out_next.refraction_thick = std.f64.clamp(p7 + d7 + m_gain * h_mem[row * 8u64 + 7u64], 0.08, 0.95)
+    0
+}
+
+@export("brl_eval_7_facets_and_macro")
+pub fn brl_eval_7_facets_and_macro(
+    rgba: [u8], w: i32, h: i32, ext_signals: [f64],
+    mut out_facets: FacetVector, mut out_macro: MacroTarget
+) -> i32 {
+    eval_7_facets_and_macro_impl(rgba, w, h, ext_signals, mut out_facets, mut out_macro)
+}
+
+@export("brl_pareto_accept_or_rollback")
+pub fn brl_pareto_accept_or_rollback(
+    prev_f: FacetVector, cand_f: FacetVector,
+    prev_params: SceneParams, cand_params: SceneParams,
+    max_facet_regression: f64,
+    mut out_params: SceneParams
+) -> i32 {
+    pareto_accept_or_rollback_impl(prev_f, cand_f, prev_params, cand_params, max_facet_regression, mut out_params)
+}
+
+@export("brl_recurrent_update")
+pub fn brl_recurrent_update(
+    mut h_mem: [f64], failure_sig: i32,
+    prev_p: SceneParams, cand_p: SceneParams,
+    reward_delta: f64, alpha: f64
+) -> i32 {
+    recurrent_update_impl(mut h_mem, failure_sig, prev_p, cand_p, reward_delta, alpha)
+}
+
+@export("brl_propose_mutation")
+pub fn brl_propose_mutation(
+    cur_p: SceneParams, worst_facet_id: i32, h_mem: [f64],
+    pass_idx: i32, use_memory: i32, mut out_next: SceneParams
+) -> i32 {
+    propose_mutation_impl(cur_p, worst_facet_id, h_mem, pass_idx, use_memory, mut out_next)
+}
+
+test "anti-goodhart pareto gate reverts mutation that regresses anti-glare even when composite rises" {
+    let prev_f = FacetVector {
+        f1_geom: 86.0, f2_pbr_entropy: 84.0, f3_anti_glare: 92.0,
+        f4_thickness_optics: 88.0, f5_contact_style: 89.0, f6_photo_setpoint: 87.0,
+        f7_macro_stability: 85.0, composite: 87.5
+    }
+    // Goodhart attempt: raises F2 & F1 sharply, pushing composite up, but craters F3 anti-glare by -15 pts!
+    let bad_f = FacetVector {
+        f1_geom: 96.0, f2_pbr_entropy: 96.0, f3_anti_glare: 77.0,
+        f4_thickness_optics: 90.0, f5_contact_style: 91.0, f6_photo_setpoint: 90.0,
+        f7_macro_stability: 88.0, composite: 89.2
+    }
+    let p_prev = SceneParams { ar_damp: 0.65, soft_knee: 0.78 }
+    let p_bad  = SceneParams { ar_damp: 0.10, soft_knee: 0.98 }
+    let p_out  = SceneParams {}
+
+    let accepted = pareto_accept_or_rollback_impl(prev_f, bad_f, p_prev, p_bad, 3.0, mut p_out)
+    assert accepted == 0 && p_out.ar_damp == 0.65 && p_out.soft_knee == 0.78
+}

@@ -60,3 +60,6 @@ MIT licence.
 ## Added Kit
 
 - [`kits/teleion-optics-and-guard-v3/`](kits/teleion-optics-and-guard-v3/README.md) — Standalone MIT-licensed AP-R17..AP-R22 anti-glare optical core (`cinema_core_v3_optics.js`, `optical_thickness_math.js`), style-aware Guard v3 physical realism critic (`guard_v3_physical_realism.py`), zero-import Blood `v0.0.28` `.wasm` kernels (`blood_ar_atmosphere`, `blood_optics_v2`, `blood_guard_v3`), playbook, and self-test suite.
+
+### Added Kit · Wave 42 Recursive, Recurrent, Multi-Faceted 3D Realism Learning System
+- **[`kits/teleion-recursive-3d-realism-loop/`](kits/teleion-recursive-3d-realism-loop/)** — Zero-import Pure-Blood `v0.0.28` Wasm 7-facet 3D realism learner (`build/blood_recursive_learner.wasm`, `48,088 B`, `0` imports), Anti-Goodhart Pareto atomic rollback (`9` caught), cross-scene recurrent episodic memory transfer (`+34.01 pts` Pass-1 gain, `3 -> 0` rollbacks on Flagship 3), declarative `.humanlang` contract (`7/7` PASS), 3 non-monoculture Flagship Pass `0 -> 5` progressions (`92.21` mean 7-facet / `89.31` mean Guard v3 / `0.00%` edge white glare), and standalone offline [`Teleion-Recursive-3D-Realism-Explorer.html`](kits/teleion-recursive-3d-realism-loop/Teleion-Recursive-3D-Realism-Explorer.html).

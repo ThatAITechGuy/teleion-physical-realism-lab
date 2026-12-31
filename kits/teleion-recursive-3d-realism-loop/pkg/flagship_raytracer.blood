@@ -1,0 +1,478 @@
+// Wave 42 — Pure-Blood v0.0.28 Zero-GPU Parametric 3-Scene Physical Raytracer
+// Renders ALL 3 Non-Monoculture Flagship 3D Worlds directly from `SceneParams`:
+//   0: Overcast Nordic Brutalist Courtyard (bright Scandinavian daylight, beveled limestone colonnade & plinth)
+//   1: Thick-Glass Optical Monolith & Wet Travertine Plaza (Beer-Lambert green refraction + blurred damp stone)
+//   2: Weathered Titanium Aerospace Monolith in Dawn Mie Mist (16-deg amber sun, Mie shafts, brushed Ti alloy)
+namespace blood_recursive_learner
+
+priv fn clamp01(v: f64) -> f64 { std.f64.clamp(v, 0.0, 1.0) }
+priv fn to_u8_px(v: f64) -> u8 { std.f64.clamp(std.f64.round(v * 255.0), 0.0, 255.0).to_i32().to_u8() }
+
+priv fn hash2(x: f64, y: f64) -> f64 {
+    let p = std.f64.fract(x * 0.1031 + y * 0.1030)
+    let q = p + p * (p + 33.33)
+    std.f64.fract(q * (p + q) * 19.19)
+}
+
+priv fn vnoise2(x: f64, y: f64) -> f64 {
+    let ix = std.f64.floor(x)
+    let iy = std.f64.floor(y)
+    let fx = x - ix
+    let fy = y - iy
+    let ux = fx * fx * (3.0 - 2.0 * fx)
+    let uy = fy * fy * (3.0 - 2.0 * fy)
+    let a = hash2(ix, iy)
+    let b = hash2(ix + 1.0, iy)
+    let c = hash2(ix, iy + 1.0)
+    let d = hash2(ix + 1.0, iy + 1.0)
+    (a + (b - a) * ux) * (1.0 - uy) + (c + (d - c) * ux) * uy
+}
+
+priv fn fbm3(x: f64, y: f64) -> f64 {
+    0.52 * vnoise2(x, y) + 0.30 * vnoise2(x * 2.13 + 7.1, y * 2.17 + 3.7) + 0.18 * vnoise2(x * 4.41 + 13.3, y * 4.29 + 9.2)
+}
+
+// Smooth minimum (polynomial) for architectural bevels & organic joints
+priv fn smin(a: f64, b: f64, k: f64) -> f64 {
+    let h = clamp01(0.5 + 0.5 * (b - a) / std.f64.max(k, 1.0e-5))
+    b * (1.0 - h) + a * h - k * h * (1.0 - h)
+}
+
+priv fn sd_box(px: f64, py: f64, pz: f64, bx: f64, by: f64, bz: f64, r: f64) -> f64 {
+    let qx = std.f64.abs(px) - bx
+    let qy = std.f64.abs(py) - by
+    let qz = std.f64.abs(pz) - bz
+    let mx = std.f64.max(qx, 0.0)
+    let my = std.f64.max(qy, 0.0)
+    let mz = std.f64.max(qz, 0.0)
+    std.f64.sqrt(mx * mx + my * my + mz * mz) + std.f64.min(std.f64.max(qx, std.f64.max(qy, qz)), 0.0) - r
+}
+
+priv fn sd_cyl(px: f64, py: f64, pz: f64, rad: f64, half_h: f64, bevel: f64) -> f64 {
+    let dx = std.f64.sqrt(px * px + pz * pz) - rad
+    let dy = std.f64.abs(py) - half_h
+    let mx = std.f64.max(dx, 0.0)
+    let my = std.f64.max(dy, 0.0)
+    std.f64.sqrt(mx * mx + my * my) + std.f64.min(std.f64.max(dx, dy), 0.0) - bevel
+}
+
+// Scene SDF returning distance (and writing mat_id into `out_mat[0]`):
+//   mat 0: ground / courtyard stone
+//   mat 1: stepped architectural plinth
+//   mat 2: hero sculpture / thick glass monolith / aerospace titanium fin
+//   mat 3: colonnade / architectural backdrop frame
+//   mat 4: bronze / dark mineral accent collar
+priv fn map_scene(scene_id: i32, px: f64, py: f64, pz: f64, params: SceneParams, mut out_mat: [i32]) -> f64 {
+    let w_micro = params.weathering_micro
+    let bevel_r = 0.025 + 0.045 * params.refraction_thick
+
+    // Ground plane with gentle multi-scale mineral relief
+    let g_relief = (fbm3(px * 1.4, pz * 1.4) - 0.5) * 0.018 * w_micro
+    let d_best = py + g_relief
+    let m_best: i32 = 0
+
+    // Stepped circular architectural plinth with recessed shadow-gap collar (AP-R08/AP-R22)
+    let d_sub = sd_cyl(px, py - 0.06, pz, 1.38, 0.055, 0.015)
+    let d_plinth = sd_cyl(px, py - 0.24, pz, 1.62, 0.125, 0.028)
+    if d_sub < d_best { d_best = d_sub; m_best = 4 }
+    if d_plinth < d_best { d_best = d_plinth; m_best = 1 }
+
+    // Hero sculptural architecture unique per Flagship Scene!
+    let d_hero: f64 = 100.0
+    if scene_id == 0 {
+        // Flagship 1: Overcast Nordic Brutalist Courtyard — Fluted cantilevered stone monolith + recessed aperture
+        let ang = std.f64.atan2(pz, px)
+        let flute = 0.038 * std.f64.cos(ang * 10.0) * (0.3 + 0.7 * w_micro)
+        let d_base = sd_cyl(px, py - 0.92, pz, 0.68 + flute, 0.55, 0.04)
+        let d_overhang = sd_box(px - 0.18, py - 1.72, pz, 0.96, 0.24, 0.62, 0.055)
+        let d_niche = sd_box(px - 0.05, py - 1.05, pz - 0.42, 0.32, 0.36, 0.35, 0.03)
+        let d_mono = smin(d_base, d_overhang, 0.12)
+        d_hero = std.f64.max(d_mono, -d_niche)
+    } else if scene_id == 1 {
+        // Flagship 2: Thick-Glass Optical Monolith & Crystal Prism on Wet Travertine Plaza
+        let slab_half_z = 0.14 + 0.16 * params.refraction_thick
+        let d_slab = sd_box(px, py - 1.28, pz, 0.74, 0.88, slab_half_z, bevel_r)
+        let d_orb = std.f64.sqrt((px + 0.92) * (px + 0.92) + (py - 0.76) * (py - 0.76) + (pz - 0.32) * (pz - 0.32)) - (0.32 + 0.06 * params.refraction_thick)
+        d_hero = std.f64.min(d_slab, d_orb)
+    } else {
+        // Flagship 3: Weathered Titanium Aerospace Monolith — Swept faceted nacelle + sculpted delta fin
+        let taper = clamp01((py - 0.36) / 1.95)
+        let x_shift = taper * 0.26
+        let d_fin = sd_box(px - x_shift, py - 1.32, pz, 0.56 * (1.0 - 0.42 * taper), 0.96, 0.22 * (1.0 - 0.25 * taper), 0.05)
+        let d_intake = sd_cyl(px + 0.28, py - 0.94, pz, 0.38, 0.52, 0.045)
+        let d_ring = std.f64.abs(std.f64.sqrt((px + 0.28) * (px + 0.28) + (py - 1.05) * (py - 1.05)) - 0.48) - 0.055
+        let d_tor = std.f64.sqrt(d_ring * d_ring + pz * pz) - 0.04
+        d_hero = smin(smin(d_fin, d_intake, 0.10), d_tor, 0.06)
+    }
+    if d_hero < d_best { d_best = d_hero; m_best = 2 }
+
+    // Sculpted Architectural Colonnade & Ribbed Backdrop Framing (non-boxy cylindrical/arched ribs!)
+    for i in 0u64..5u64 {
+        let fi = i.to_f64() - 2.0
+        let cx = fi * 2.15
+        let cz = -3.85 - std.f64.abs(fi) * 0.45
+        let tilt_x = px - cx - (py - 1.8) * (fi * 0.06)
+        let d_col = sd_cyl(tilt_x, py - 2.1, pz - cz, 0.28, 2.2, 0.04)
+        if d_col < d_best { d_best = d_col; m_best = 3 }
+    }
+    // Sweeping curved arch lintel connecting the backdrop ribs
+    let d_lintel = sd_box(px, py - 3.65, pz + 4.10, 5.2, 0.34, 0.48, 0.06)
+    if d_lintel < d_best { d_best = d_lintel; m_best = 3 }
+
+    // Companion human-scale architectural vessel on the left for AP-R22 scale grounding
+    let d_vessel = sd_cyl(px + 2.05, py - 0.42, pz + 0.45, 0.24, 0.40, 0.06)
+    if d_vessel < d_best { d_best = d_vessel; m_best = 4 }
+
+    out_mat[0u64] = m_best
+    d_best
+}
+
+priv fn calc_normal(scene_id: i32, px: f64, py: f64, pz: f64, params: SceneParams) -> [f64; 3] {
+    let e = 0.0025
+    let m = [0i32; 1]
+    let d1 = map_scene(scene_id, px + e, py - e, pz - e, params, mut m)
+    let d2 = map_scene(scene_id, px - e, py - e, pz + e, params, mut m)
+    let d3 = map_scene(scene_id, px - e, py + e, pz - e, params, mut m)
+    let d4 = map_scene(scene_id, px + e, py + e, pz + e, params, mut m)
+    let nx = d1 - d2 - d3 + d4
+    let ny = -d1 - d2 + d3 + d4
+    let nz = -d1 + d2 - d3 + d4
+    let ln = std.f64.max(std.f64.sqrt(nx * nx + ny * ny + nz * nz), 1.0e-9)
+    [nx / ln, ny / ln, nz / ln]
+}
+
+priv fn soft_shadow(scene_id: i32, ox: f64, oy: f64, oz: f64, lx: f64, ly: f64, lz: f64, params: SceneParams) -> f64 {
+    let res: f64 = 1.0
+    let t: f64 = 0.04
+    let m = [0i32; 1]
+    for _ in 0u64..28u64 {
+        let h = map_scene(scene_id, ox + lx * t, oy + ly * t, oz + lz * t, params, mut m)
+        if h < 0.002 { return 0.04 }
+        res = std.f64.min(res, 6.5 * h / t)
+        t = t + std.f64.clamp(h, 0.03, 0.45)
+        if t > 10.0 { break }
+    }
+    clamp01(res)
+}
+
+priv fn calc_ao(scene_id: i32, px: f64, py: f64, pz: f64, nx: f64, ny: f64, nz: f64, params: SceneParams) -> f64 {
+    let occ: f64 = 0.0
+    let sca: f64 = 1.0
+    let m = [0i32; 1]
+    for i in 0u64..5u64 {
+        let hr = 0.025 + 0.12 * i.to_f64()
+        let d = map_scene(scene_id, px + nx * hr, py + ny * hr, pz + nz * hr, params, mut m)
+        occ = occ + (hr - d) * sca
+        sca = sca * 0.65
+    }
+    // Physical floor contact meniscus AO right around central plinth, colonnade bases & companion vessel footprints!
+    let r_center = std.f64.sqrt(px * px + pz * pz)
+    let r_vess = std.f64.sqrt((px + 2.05) * (px + 2.05) + (pz + 0.45) * (pz + 0.45))
+    let men_c = if py < 0.24 && r_center < 2.45 {
+        clamp01(1.0 - std.f64.abs(r_center - 1.56) / 0.88) * 0.72 * params.contact_ao
+    } else { 0.0 }
+    let men_v = if py < 0.20 && r_vess < 0.72 {
+        clamp01(1.0 - r_vess / 0.72) * 0.68 * params.contact_ao
+    } else { 0.0 }
+    let men_b = if py < 0.30 && pz < -3.10 { 0.42 * params.contact_ao } else { 0.0 }
+    clamp01(1.0 - occ * (0.45 + 2.10 * params.contact_ao) - std.f64.max(men_c, std.f64.max(men_v, men_b)))
+}
+
+priv fn sky_radiance(scene_id: i32, dx: f64, dy: f64, dz: f64, lx: f64, ly: f64, lz: f64) -> [f64; 3] {
+    let h = clamp01(dy * 0.90 + 0.22)
+    let sun_dot = std.f64.max(0.0, dx * lx + dy * ly + dz * lz)
+    if scene_id == 0 {
+        // S1: Linear Overcast Scandinavian Daylight (linear 0.34..0.52 -> sRGB 160..194)
+        let r = 0.34 + 0.14 * h + 0.06 * std.f64.pow(sun_dot, 4.0)
+        let g = 0.37 + 0.15 * h + 0.06 * std.f64.pow(sun_dot, 4.0)
+        let b = 0.42 + 0.15 * h + 0.05 * std.f64.pow(sun_dot, 4.0)
+        return [r, g, b]
+    } else if scene_id == 1 {
+        // S2: Linear Warm Architectural Editorial Daylight
+        let r = 0.38 + 0.12 * h + 0.12 * std.f64.pow(sun_dot, 6.0)
+        let g = 0.35 + 0.12 * h + 0.09 * std.f64.pow(sun_dot, 6.0)
+        let b = 0.33 + 0.14 * h + 0.05 * std.f64.pow(sun_dot, 6.0)
+        return [r, g, b]
+    } else {
+        // S3: Linear Golden-Dawn Mie Horizon (warm low amber sun + cerulean zenith)
+        let mie = std.f64.pow(sun_dot, 7.0)
+        let r = 0.48 - 0.28 * h + 0.36 * mie
+        let g = 0.29 - 0.11 * h + 0.22 * mie
+        let b = 0.18 + 0.16 * h + 0.08 * mie
+        return [r, g, b]
+    }
+}
+
+/// Renders one of the 3 Flagship 3D Scenes at `(w x h)` directly from `SceneParams` (100% Pure Blood, ZERO GPU!).
+pub fn render_flagship_scene_impl(
+    scene_id: i32,
+    w: i32,
+    h: i32,
+    params: SceneParams,
+    seed: u32,
+    mut out_rgba: [u8]
+) -> i32 {
+    if w < 16 || h < 16 { return -1 }
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    if out_rgba.len() < wu * hu * 4u64 { return -2 }
+
+    // Camera framing per flagship scene (clean 3/4 architectural hero composition!)
+    let cam_x = if scene_id == 0 { 2.65 } else if scene_id == 1 { 2.55 } else { 2.85 }
+    let cam_y = if scene_id == 0 { 1.78 } else if scene_id == 1 { 1.66 } else { 1.72 }
+    let cam_z = if scene_id == 0 { 3.95 } else if scene_id == 1 { 3.85 } else { 4.05 }
+    let tgt_x = 0.0
+    let tgt_y = 1.05
+    let tgt_z = -0.15
+
+    let fx = tgt_x - cam_x; let fy = tgt_y - cam_y; let fz = tgt_z - cam_z
+    let fl = std.f64.sqrt(fx * fx + fy * fy + fz * fz)
+    let fw_x = fx / fl; let fw_y = fy / fl; let fw_z = fz / fl
+    // Right = normalize(fw x up)
+    let rx0 = -fw_z; let rz0 = fw_x
+    let rl = std.f64.sqrt(rx0 * rx0 + rz0 * rz0)
+    let rt_x = rx0 / rl; let rt_z = rz0 / rl
+    // Up = right x fw
+    let up_x = -rt_z * fw_y
+    let up_y = rt_z * fw_x - rt_x * fw_z
+    let up_z = rt_x * fw_y
+
+    // Directional light per flagship
+    let lx0 = if scene_id == 0 { 0.45 } else if scene_id == 1 { 0.58 } else { 0.78 }
+    let ly0 = if scene_id == 0 { 0.82 } else if scene_id == 1 { 0.72 } else { 0.34 }
+    let lz0 = if scene_id == 0 { 0.35 } else if scene_id == 1 { 0.38 } else { 0.52 }
+    let ll = std.f64.sqrt(lx0 * lx0 + ly0 * ly0 + lz0 * lz0)
+    let lx = lx0 / ll; let ly = ly0 / ll; let lz = lz0 / ll
+
+    let aspect = w.to_f64() / h.to_f64()
+    let focal = 1.72
+    let seed_u = seed.to_u64()
+    let mat_buf = [0i32; 1]
+
+    for py in 0u64..hu {
+        let ndc_y = 1.0 - 2.0 * ((py.to_f64() + 0.5) / h.to_f64())
+        for px in 0u64..wu {
+            let ndc_x = (2.0 * ((px.to_f64() + 0.5) / w.to_f64()) - 1.0) * aspect
+            let dx0 = fw_x * focal + rt_x * ndc_x + up_x * ndc_y
+            let dy0 = fw_y * focal + up_y * ndc_y
+            let dz0 = fw_z * focal + rt_z * ndc_x + up_z * ndc_y
+            let dl = std.f64.sqrt(dx0 * dx0 + dy0 * dy0 + dz0 * dz0)
+            let dx = dx0 / dl; let dy = dy0 / dl; let dz = dz0 / dl
+
+            // Sphere-trace ray against physical SDF scene
+            let t: f64 = 0.05
+            let hit: bool = false
+            let hit_mat: i32 = -1
+            for _ in 0u64..64u64 {
+                let d = map_scene(scene_id, cam_x + dx * t, cam_y + dy * t, cam_z + dz * t, params, mut mat_buf)
+                if d < 0.0022 {
+                    hit = true
+                    hit_mat = mat_buf[0u64]
+                    break
+                }
+                t = t + d
+                if t > 18.0 { break }
+            }
+
+            let sky = sky_radiance(scene_id, dx, dy, dz, lx, ly, lz)
+            let cr = sky[0u64]
+            let cg = sky[1u64]
+            let cb = sky[2u64]
+
+            if hit {
+                let hx = cam_x + dx * t
+                let hy = cam_y + dy * t
+                let hz = cam_z + dz * t
+                let nrm = calc_normal(scene_id, hx, hy, hz, params)
+                let nx = nrm[0u64]; let ny = nrm[1u64]; let nz = nrm[2u64]
+
+                // Multi-scale procedural mineral weathering, slab joints & brushed grain
+                let n_meso = fbm3(hx * 4.2 + hz * 2.3, hy * 4.2 + hx * 1.7)
+                let n_fine = fbm3(hx * 14.5 - hz * 10.1, hy * 14.5 + hz * 8.3)
+                let n_micro = hash2(std.f64.floor(hx * 54.0 + hz * 43.0), std.f64.floor(hy * 54.0))
+                let weather = (n_meso - 0.5) * (0.30 * params.weathering_micro)
+                    + (n_fine - 0.5) * (0.20 * params.weathering_micro)
+                    + (n_micro - 0.5) * (0.10 * params.weathering_micro)
+
+                // Tactile PBR micro-relief normal perturbation
+                let p_amp = 0.30 * params.weathering_micro
+                let pnx = nx + (n_meso - 0.5) * p_amp + (n_fine - 0.5) * p_amp * 0.65
+                let pny = ny + (n_micro - 0.5) * p_amp * 0.45
+                let pnz = nz + (fbm3(hz * 4.5, hy * 4.5) - 0.5) * p_amp
+                let pnl = std.f64.sqrt(pnx * pnx + pny * pny + pnz * pnz)
+                let snx = pnx / pnl; let sny = pny / pnl; let snz = pnz / pnl
+
+                // True Linear Physical Albedos (sRGB^2.2 space: 0.015=dark bronze, 0.14=stone, 0.38=sunlit travertine)
+                let ar: f64 = 0.22; let ag: f64 = 0.21; let ab: f64 = 0.19
+                let rough: f64 = 0.52
+                let metal: f64 = 0.04
+
+                if hit_mat == 0 {
+                    // Ground stone courtyard / plaza (darkened slab joints for tactile micro-scale)
+                    let jx = std.f64.abs(std.f64.fract(hx * 0.85) - 0.5)
+                    let jz = std.f64.abs(std.f64.fract(hz * 0.85) - 0.5)
+                    let joint = if (jx > 0.465 || jz > 0.465) { 1.0 - 0.48 * params.weathering_micro } else { 1.0 }
+                    if scene_id == 0 { ar = 0.15 * joint; ag = 0.155 * joint; ab = 0.16 * joint; rough = 0.34 + 0.42 * params.roughness_floor }
+                    else if scene_id == 1 { ar = 0.115 * joint; ag = 0.108 * joint; ab = 0.095 * joint; rough = 0.08 + 0.64 * params.roughness_floor }
+                    else { ar = 0.085 * joint; ag = 0.080 * joint; ab = 0.078 * joint; rough = 0.22 + 0.54 * params.roughness_floor }
+                } else if hit_mat == 1 {
+                    // Sunlit stepped travertine / limestone plinth
+                    ar = 0.40; ag = 0.36; ab = 0.31; rough = 0.34 + 0.38 * params.roughness_floor
+                } else if hit_mat == 2 {
+                    // Hero specimen
+                    if scene_id == 0 {
+                        // Sculpted brutalist limestone monolith
+                        ar = 0.42; ag = 0.40; ab = 0.36; rough = 0.26 + 0.40 * params.roughness_floor; metal = 0.06
+                    } else if scene_id == 1 {
+                        // Thick soda-lime Beer-Lambert refractive optical glass!
+                        ar = 0.08; ag = 0.26; ab = 0.19; rough = 0.08 + 0.20 * params.roughness_floor; metal = 0.14
+                    } else {
+                        // Weathered brushed aerospace titanium alloy
+                        ar = 0.28; ag = 0.25; ab = 0.22; rough = 0.14 + 0.42 * params.roughness_floor; metal = 0.72
+                    }
+                } else if hit_mat == 3 {
+                    // Backdrop colonnade & ribs
+                    if scene_id == 2 { ar = 0.22; ag = 0.16; ab = 0.12; rough = 0.52 }
+                    else if scene_id == 1 { ar = 0.32; ag = 0.28; ab = 0.24; rough = 0.56 }
+                    else { ar = 0.30; ag = 0.30; ab = 0.29; rough = 0.58 }
+                } else {
+                    // Deep dark patinated bronze shadow-gap collar & companion scale vessel (anchors p05!)
+                    ar = 0.014; ag = 0.011; ab = 0.009; rough = 0.36 + 0.30 * params.roughness_floor; metal = 0.40
+                }
+
+                // Apply multi-scale mineral weathering
+                ar = clamp01(ar + weather * (0.45 + ar))
+                ag = clamp01(ag + weather * (0.45 + ag) * 0.96)
+                ab = clamp01(ab + weather * (0.45 + ab) * 0.90)
+
+                // Physically-grounded lighting: Soft shadow + Contact AO + Diffuse + AR-Damped GGX Specular
+                let sh = soft_shadow(scene_id, hx + nx * 0.015, hy + ny * 0.015, hz + nz * 0.015, lx, ly, lz, params)
+                let ao = calc_ao(scene_id, hx, hy, hz, nx, ny, nz, params)
+                let ndl = std.f64.max(0.0, snx * lx + sny * ly + snz * lz)
+                let ndv = clamp01(-(snx * dx + sny * dy + snz * dz))
+
+                // Half-vector specular + AP-R17 AR grazing damp (Pass 0 has un-damped grazing white rim glare!)
+                let hvx = lx - dx; let hvy = ly - dy; let hvz = lz - dz
+                let hl = std.f64.max(std.f64.sqrt(hvx * hvx + hvy * hvy + hvz * hvz), 1.0e-9)
+                let ndh = std.f64.max(0.0, (snx * hvx + sny * hvy + snz * hvz) / hl)
+                let spec_exp = std.f64.clamp(2.0 / std.f64.max(rough * rough, 0.014) - 2.0, 6.0, 140.0)
+                let fres = 0.04 + (1.0 - 0.04) * std.f64.pow(1.0 - ndv, 3.6)
+                let ar_atten = std.f64.max(0.20, 1.0 - params.ar_damp * 0.80 * std.f64.pow(1.0 - ndv, 2.2))
+                // Naive un-feathered grazing rim glare spike when ar_damp & edge_feather are near 0
+                let naive_rim = std.f64.pow(1.0 - ndv, 3.8) * (1.0 - params.ar_damp) * (1.0 - params.edge_feather * 0.7) * 1.15
+                let raw_spec = std.f64.pow(ndh, spec_exp) * (0.28 + 1.45 * (1.0 - rough)) * (0.30 + 0.70 * fres) * ar_atten * sh + naive_rim
+
+                // Reflection vector (for wet plaza blurred reflections & titanium/glass)
+                let rfx = dx + 2.0 * ndv * snx
+                let rfy = dy + 2.0 * ndv * sny
+                let rfz = dz + 2.0 * ndv * snz
+                let env_sky = sky_radiance(scene_id, rfx, rfy, rfz, lx, ly, lz)
+                // Mirror floor reflection sharpness inversely damped by roughness_floor (AP-R19!)
+                let floor_mirror = if hit_mat == 0 { (1.0 - clamp01(params.roughness_floor * 1.7)) * 0.55 } else { 0.0 }
+                let refl_mix = (0.06 + 0.52 * metal + floor_mirror) * (1.0 - rough * 0.74) * fres * ar_atten * ao
+
+                let sun_r = if scene_id == 0 { 1.48 } else if scene_id == 1 { 1.56 } else { 1.98 }
+                let sun_g = if scene_id == 0 { 1.48 } else if scene_id == 1 { 1.42 } else { 1.34 }
+                let sun_b = if scene_id == 0 { 1.46 } else if scene_id == 1 { 1.26 } else { 0.78 }
+                let amb_scale = if scene_id == 0 { 0.42 } else if scene_id == 1 { 0.36 } else { 0.30 }
+
+                let ao_cav = ao * (0.45 + 0.55 * ao)
+                let diff = ndl * sh * (1.0 - 0.55 * metal)
+                cr = ar * (sky[0u64] * amb_scale * ao_cav + sun_r * diff * 1.28) + sun_r * raw_spec + env_sky[0u64] * refl_mix
+                cg = ag * (sky[1u64] * amb_scale * ao_cav + sun_g * diff * 1.28) + sun_g * raw_spec + env_sky[1u64] * refl_mix
+                cb = ab * (sky[2u64] * amb_scale * ao_cav + sun_b * diff * 1.28) + sun_b * raw_spec + env_sky[2u64] * refl_mix
+
+                // Physical Beer-Lambert Thick-Glass Refraction inside Flagship 2 hero monolith (AP-R18 / AP-R20!)
+                if scene_id == 1 && hit_mat == 2 {
+                    let thick_m = 0.25 + 0.80 * params.refraction_thick
+                    let tr_r = std.f64.exp(-1.45 * thick_m)
+                    let tr_g = std.f64.exp(-0.40 * thick_m)
+                    let tr_b = std.f64.exp(-0.76 * thick_m)
+                    let rf_in_x = dx - 0.36 * snx
+                    let rf_in_y = dy - 0.36 * sny
+                    let rf_in_z = dz - 0.36 * snz
+                    let bg_refr = sky_radiance(scene_id, rf_in_x, rf_in_y, rf_in_z, lx, ly, lz)
+                    let caustic = std.f64.pow(std.f64.max(0.0, 1.0 - std.f64.abs(hx) * 1.15), 2.0) * 0.26 * params.refraction_thick
+                    let refr_w = 0.48 + 0.28 * params.refraction_thick
+                    cr = cr * (1.0 - refr_w) + (bg_refr[0u64] * tr_r + caustic * 0.72) * refr_w
+                    cg = cg * (1.0 - refr_w) + (bg_refr[1u64] * tr_g + caustic * 1.08) * refr_w
+                    cb = cb * (1.0 - refr_w) + (bg_refr[2u64] * tr_b + caustic * 0.88) * refr_w
+                }
+
+                // Volumetric Exponential Aerial Mist starting past foreground (preserves crisp foreground contact shadows!)
+                let t_far = std.f64.max(0.0, t - 3.6)
+                let fog_t = 1.0 - std.f64.exp(-t_far * (0.010 + 0.055 * params.mist_density))
+                let sun_cos = std.f64.max(0.0, dx * lx + dy * ly + dz * lz)
+                let mie_s = std.f64.pow(sun_cos, 5.0) * 0.22 * params.mist_density
+                let fog_r = sky[0u64] + mie_s * sun_r
+                let fog_g = sky[1u64] + mie_s * sun_g
+                let fog_b = sky[2u64] + mie_s * sun_b
+                cr = cr * (1.0 - fog_t) + fog_r * fog_t
+                cg = cg * (1.0 - fog_t) + fog_g * fog_t
+                cb = cb * (1.0 - fog_t) + fog_b * fog_t
+            }
+
+            // Smooth exposure coupling: Pass 0 (soft_knee=0.98) has uncalibrated +75% overexposure; calibrated (<=0.76) is 1.08x!
+            let knee_t = clamp01((params.soft_knee - 0.74) / 0.24)
+            let exp_gain = 1.12 + 0.78 * knee_t
+            cr = cr * exp_gain
+            cg = cg * exp_gain
+            cb = cb * exp_gain
+
+            // Photographic Kodak 2383 Shadow-Toe Grounding (anchors dark contact crevices cleanly without crushing midtones!)
+            let toe_p = 1.0 + 0.48 * params.contact_ao * (1.0 - 0.65 * knee_t)
+            cr = std.f64.pow(std.f64.max(cr, 0.0), toe_p)
+            cg = std.f64.pow(std.f64.max(cg, 0.0), toe_p)
+            cb = std.f64.pow(std.f64.max(cb, 0.0), toe_p)
+
+            // C1 Per-Channel + Luma Linear Soft-Knee Ceiling (caps max(R,G,B) <= 220 sRGB -> ZERO glare & ZERO single-channel clip!)
+            let knee_lin = 0.46 + 0.50 * knee_t
+            let ceil_lin = 0.71 + 0.29 * knee_t
+            let lum = rgb_luma(cr, cg, cb)
+            let peak = std.f64.max(lum, std.f64.max(cr, std.f64.max(cg, cb)))
+            if peak > knee_lin && knee_t < 0.92 {
+                let comp_p = knee_lin + (ceil_lin - knee_lin) * std.f64.tanh((peak - knee_lin) / std.f64.max(0.06, ceil_lin - knee_lin))
+                let sc = comp_p / std.f64.max(peak, 1.0e-6)
+                cr = cr * sc; cg = cg * sc; cb = cb * sc
+            }
+
+            // Filmic sRGB transfer + subtle 35mm optical micro-grain (controlled by weathering_micro)
+            let h_px = brl_hash_u32(seed_u + py * 1973u64 + px * 9277u64)
+            let gr = ((h_px & 1023u64).to_f64() / 1024.0 - 0.5) * (0.010 + 0.032 * params.weathering_micro)
+            cr = clamp01(std.f64.pow(clamp01(cr), 1.0 / 2.2) + gr)
+            cg = clamp01(std.f64.pow(clamp01(cg), 1.0 / 2.2) + gr)
+            cb = clamp01(std.f64.pow(clamp01(cb), 1.0 / 2.2) + gr)
+
+            let out_i = (py * wu + px) * 4u64
+            out_rgba[out_i + 0u64] = to_u8_px(cr)
+            out_rgba[out_i + 1u64] = to_u8_px(cg)
+            out_rgba[out_i + 2u64] = to_u8_px(cb)
+            out_rgba[out_i + 3u64] = 255u8
+        }
+    }
+    0
+}
+
+@export("brl_render_flagship_scene")
+pub fn brl_render_flagship_scene(
+    scene_id: i32, w: i32, h: i32,
+    params: SceneParams, seed: u32,
+    mut out_rgba: [u8]
+) -> i32 {
+    render_flagship_scene_impl(scene_id, w, h, params, seed, mut out_rgba)
+}
+
+test "zero-gpu blood raytracer renders distinct non-monoculture daylight scene and 7-facet critic scores it" {
+    let rgba = [0u8; 4096] // 32x32x4
+    let p = SceneParams {
+        ar_damp: 0.72, edge_feather: 0.72, soft_knee: 0.76,
+        mist_density: 0.25, roughness_floor: 0.45, weathering_micro: 0.65,
+        contact_ao: 0.70, refraction_thick: 0.65
+    }
+    assert render_flagship_scene_impl(0, 32, 32, p, 42u32, mut rgba) == 0
+    let ext = [92.0f64, 0.002, 0.0, 91.0, 92.0, 90.0, 94.0, 0.055]
+    let fv = FacetVector {}
+    let mt = MacroTarget {}
+    assert eval_7_facets_and_macro_impl(rgba, 32, 32, ext, mut fv, mut mt) == 0
+    assert fv.composite > 65.0 && mt.crop_w == 10
+}

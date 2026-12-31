@@ -1,0 +1,24 @@
+# Wave 42 — Teleion Recursive, Recurrent, Multi-Faceted 3D Realism Contract
+# Parsed directly by `run_recursive_3d_realism_loop.py` and enforced by `blood_recursive_learner.wasm` + `blood_guard_v3.wasm`.
+CONTRACT "Teleion Recursive 7-Facet 3D Realism & Recurrent Transfer"
+REQUIRE min_composite_score >= 82.0
+REQUIRE min_f1_geom >= 78.0
+REQUIRE min_f2_pbr_entropy >= 75.0
+REQUIRE min_f3_anti_glare >= 88.0
+REQUIRE min_f4_thickness_optics >= 78.0
+REQUIRE min_f5_contact_style >= 76.0
+REQUIRE min_f6_photo_setpoint >= 78.0
+REQUIRE min_f7_macro_stability >= 78.0
+REQUIRE max_edge_white_glare_ratio <= 0.025
+REQUIRE max_highlight_clip_ratio <= 0.008
+REQUIRE max_oklab_chroma_p90 <= 0.145
+REQUIRE min_macro_crops_per_flagship >= 3
+REQUIRE min_caught_rollbacks >= 1
+REQUIRE require_recurrent_transfer_gain == true
+REQUIRE require_zero_dark_monoculture == true
+BAN naive_white_edge_glare
+BAN unblurred_chrome_mirror_floor
+BAN dark_monoculture_underexposure
+BAN goodhart_facet_regression
+BAN floating_no_contact_ao
+RATCHET max_passes 5 max_facet_regression 3.0 rollback_on_regression true recurrent_alpha 0.45 ledger "recurrent_learning_ledger.jsonl"
