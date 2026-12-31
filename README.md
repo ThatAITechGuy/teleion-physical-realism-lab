@@ -41,6 +41,15 @@ post.composer.render();
 
 You need Node 20 or newer and Python 3.10 or newer.
 
+## Findings
+
+[FINDINGS.md](FINDINGS.md) has each result with its numbers and how to repeat it:
+
+- Scaling by elapsed time is not enough: jump height still changes 7% between 30 and 144 Hz.
+- Three.js white edge glare: cap grazing reflectivity (F90 between 0.18 and 0.88) and widen roughness from screen-space normals. In clear-coated materials use `clearcoatNormal`, because `geometryClearcoatNormal` is not declared in `lights_physical_fragment` and the shader will not compile.
+- A pixel checker gave 89.1 of 100 to a dog-sized ant.
+- A git push can fail with HTTP 401 and still print "Everything up-to-date".
+
 ## What the score can't see
 
 The checker reads pixel statistics. It does not know what is in the picture. On our own concept art it gave 89 to an image where a one-inch ant looked as big as a dog, and it marked down a matte stone floor as a mirror. Use it to catch lighting faults, then have a person check scale, anatomy and composition.

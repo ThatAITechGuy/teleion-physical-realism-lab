@@ -1,4 +1,11 @@
-"""How much does a jump change with frame rate? Compares common update orders with the exact answer."""
+"""How much does a jump change with frame rate? Compares common update orders with the exact answer.
+
+Launch speed 9.4, gravity 25.5, exact peak 1.7325:
+  position first  30 Hz 1.8900  60 Hz 1.8112  144 Hz 1.7652  spread 7.2%
+  velocity first  30 Hz 1.5767  60 Hz 1.6546  144 Hz 1.7000  spread 7.1%
+  average of old and new velocity: 1.7325 at all three rates
+Scaling by elapsed time is not enough. Use the average, or step physics at a fixed interval.
+"""
 def peak(hz, order, v0=9.4, g=25.5):
     dt, y, v, top = 1 / hz, 0.0, v0, 0.0
     while True:
