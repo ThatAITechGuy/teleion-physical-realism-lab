@@ -1,0 +1,29 @@
+{
+  "schema_version": "teleion.guard_v3_selftest.v1",
+  "self_test_ok": true,
+  "wasm_bytes": 26665,
+  "wasm_imports": 0,
+  "wasm_sha256": "b6eb3445e624bbffe0ab3813d74ff37e33181abdcf12750ec58b8f32c804606d",
+  "synthetic_harsh_glare": {
+    "blood_v3": 44.56,
+    "py_v3": 44.41,
+    "edge_white_glare_ratio": 0.1566,
+    "verdict": "FAIL_V3",
+    "flags": [
+      "AP_R17_EDGE_WHITE_GLARE",
+      "AP_R17_HARD_HIGHLIGHT_CLIP",
+      "AP_R19_UNBLURRED_MIRROR_FLOOR",
+      "AP_R18_PAPER_THIN_OR_MILKY_OPTICS",
+      "AP_R21_STYLE_ENVELOPE_MISMATCH"
+    ]
+  },
+  "synthetic_overcast_daylight": {
+    "blood_v3": 95.09,
+    "py_v3": 95.05,
+    "style_envelope_score": 98.39,
+    "detected_style": "overcast_daylight",
+    "dark_monoculture_flag": false,
+    "verdict": "PASS_V3"
+  },
+  "max_composite_parity_delta": 0.148
+}

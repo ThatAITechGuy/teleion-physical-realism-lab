@@ -1,0 +1,16 @@
+{
+  "schema_version": "teleion.blood_guard_v3_build.v1",
+  "license": "MIT",
+  "compiler": "blood 0.0.28 (#43475fb3, store vintage #b6a0044a)",
+  "target": "wasm32-unknown-unknown",
+  "modules": [
+    "guard_v3_core.blood"
+  ],
+  "wasm_file": "build/blood_guard_v3.wasm",
+  "header_file": "build/blood_guard_v3.h",
+  "wasm_bytes": 26665,
+  "wasm_sha256": "b6eb3445e624bbffe0ab3813d74ff37e33181abdcf12750ec58b8f32c804606d",
+  "check_summary": "ok: check",
+  "test_summary": "ok listed=0 picked=1 executed=1 passed=1 failed=0 skipped=0 refused=0",
+  "lint_summary": "ok: 0 lint findings"
+}

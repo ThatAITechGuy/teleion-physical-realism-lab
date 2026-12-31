@@ -1,0 +1,8 @@
+{
+  "name": "@teleion/blood-guard-v3",
+  "version": "0.1.0",
+  "description": "Anti-Goodhart Guard v3 Physical Realism Critic (AP-R17 through AP-R22) compiled from Blood v0.0.28 to zero-import WebAssembly with paired Python parity harness.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./blood_guard_v3_bridge.mjs"
+}
