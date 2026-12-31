@@ -57,3 +57,6 @@ The checker reads pixel statistics. It does not know what is in the picture. On 
 The scenes in `renders` came from a separate Three.js project that is not included here.
 
 MIT licence.
+## Added Kit
+
+- [`kits/teleion-optics-and-guard-v3/`](kits/teleion-optics-and-guard-v3/README.md) — Standalone MIT-licensed AP-R17..AP-R22 anti-glare optical core (`cinema_core_v3_optics.js`, `optical_thickness_math.js`), style-aware Guard v3 physical realism critic (`guard_v3_physical_realism.py`), zero-import Blood `v0.0.28` `.wasm` kernels (`blood_ar_atmosphere`, `blood_optics_v2`, `blood_guard_v3`), playbook, and self-test suite.

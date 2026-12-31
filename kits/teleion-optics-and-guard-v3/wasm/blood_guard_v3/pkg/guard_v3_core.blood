@@ -1,0 +1,583 @@
+// Wave 36A — Guard v3 Anti-Goodhart Physical Realism Critic (AP-R17 through AP-R22) in Pure Blood v0.0.28
+namespace blood_guard_v3
+
+/// Core Guard v3 Physical Realism Scores & Ratios (64 bytes exact, C ABI).
+@derive(Copy)
+@repr(C)
+pub struct GuardV3Core {
+    edge_white_glare_ratio: f64 = 0.0
+    edge_luma_p99: f64 = 0.0
+    highlight_clip_ratio: f64 = 0.0
+    mirror_reflection_unblurred_score: f64 = 0.0
+    contact_grounding_score: f64 = 0.0
+    optical_thickness_refraction_score: f64 = 0.0
+    style_envelope_score: f64 = 0.0
+    composite_v3_score: f64 = 0.0
+}
+
+/// Auxiliary Telemetry, Style Detection & Flag Bitmask (64 bytes exact, C ABI).
+/// flag_mask bits:
+///   1  = AP_R17_EDGE_WHITE_GLARE
+///   2  = AP_R17_HARD_HIGHLIGHT_CLIP
+///   4  = AP_R19_UNBLURRED_MIRROR_FLOOR
+///   8  = AP_R22_WEAK_CONTACT_GROUNDING
+///   16 = AP_R18_PAPER_THIN_OR_MILKY_OPTICS
+///   32 = AP_R14_NEON_CARTOON_CHROMA
+///   64 = AP_R21_STYLE_ENVELOPE_MISMATCH
+/// detected_style: 0=overcast_daylight, 1=golden_hour_exterior, 2=tactile_editorial, 3=wet_noir_ar
+/// verdict_code:   0=PASS_V3, 1=WARN_V3, 2=FAIL_V3
+@derive(Copy)
+@repr(C)
+pub struct GuardV3Aux {
+    mean_y: f64 = 0.0
+    luma_p05: f64 = 0.0
+    luma_p50: f64 = 0.0
+    luma_p95: f64 = 0.0
+    oklab_p90: f64 = 0.0
+    floor_spec_sharp: f64 = 0.0
+    detected_style: i32 = 3
+    flag_mask: i32 = 0
+    dark_monoculture_flag: i32 = 0
+    verdict_code: i32 = 0
+}
+
+priv fn srgb_to_lin(c: f64) -> f64 {
+    let x = std.f64.clamp(c, 0.0, 1.0)
+    if x <= 0.04045 { x / 12.92 } else { std.f64.pow((x + 0.055) / 1.055, 2.4) }
+}
+
+priv fn idx_edge(x: i32, lim: i32) -> u64 {
+    let c = if x < 0 { 0 } else if x >= lim { lim - 1 } else { x }
+    c.to_u64()
+}
+
+/// Detect the natural photographic tonal style from luminance & color warmth.
+/// Returns: 0=overcast_daylight, 1=golden_hour_exterior, 2=tactile_editorial, 3=wet_noir_ar.
+pub fn detect_style_impl(mean_y: f64, p50: f64, warmth: f64) -> i32 {
+    if mean_y < 86.0 && p50 < 78.0 { return 3 } // wet_noir_ar / dark studio
+    if warmth > 0.065 { return 1 }              // golden_hour_exterior
+    if mean_y >= 128.0 && p50 >= 115.0 { return 0 } // overcast_daylight
+    2                                           // tactile_editorial
+}
+
+priv fn band_score(val: f64, lo: f64, hi: f64, falloff: f64) -> f64 {
+    if val >= lo && val <= hi { return 1.0 }
+    let dist = if val < lo { lo - val } else { val - hi }
+    std.f64.clamp(1.0 - dist / std.f64.max(1.0e-6, falloff), 0.0, 1.0)
+}
+
+/// Style-aware real-photo tonal envelope evaluation (AP-R21 — zero dark-obsidian monoculture bias!).
+pub fn style_envelope_score_impl(
+    mean_y: f64, p05: f64, p50: f64, p95: f64, oklab_p90: f64, warmth: f64, style_id: i32
+) -> f64 {
+    let sid = if style_id >= 0 && style_id <= 3 { style_id } else { detect_style_impl(mean_y, p50, warmth) }
+    let s_mean: f64 = 1.0
+    let s_p05: f64 = 1.0
+    let s_p95: f64 = 1.0
+    let s_chr: f64 = 1.0
+
+    if sid == 0 {
+        // overcast_daylight: airy Scandinavian daylight, soft darks, non-clipped sky/highlights
+        s_mean = band_score(mean_y, 118.0, 178.0, 55.0)
+        s_p05  = band_score(p05, 16.0, 74.0, 35.0)
+        s_p95  = band_score(p95, 182.0, 240.0, 35.0)
+        s_chr  = band_score(oklab_p90, 0.008, 0.115, 0.045)
+    } else if sid == 1 {
+        // golden_hour_exterior: warm directional sun + cool shadow fill
+        s_mean = band_score(mean_y, 84.0, 154.0, 50.0)
+        s_p05  = band_score(p05, 8.0, 52.0, 28.0)
+        s_p95  = band_score(p95, 175.0, 242.0, 35.0)
+        s_chr  = band_score(oklab_p90, 0.025, 0.145, 0.045)
+    } else if sid == 2 {
+        // tactile_editorial: north-window industrial / print catalog neutrality
+        s_mean = band_score(mean_y, 98.0, 172.0, 52.0)
+        s_p05  = band_score(p05, 12.0, 68.0, 30.0)
+        s_p95  = band_score(p95, 172.0, 238.0, 35.0)
+        s_chr  = band_score(oklab_p90, 0.005, 0.125, 0.045)
+    } else {
+        // wet_noir_ar: atmospheric nocturnal / dark-studio with restrained specular shoulder
+        s_mean = band_score(mean_y, 34.0, 98.0, 38.0)
+        s_p05  = band_score(p05, 2.0, 28.0, 22.0)
+        s_p95  = band_score(p95, 120.0, 222.0, 38.0)
+        s_chr  = band_score(oklab_p90, 0.015, 0.140, 0.040)
+    }
+    100.0 * (0.35 * s_mean + 0.20 * s_p05 + 0.25 * s_p95 + 0.20 * s_chr)
+}
+
+/// Fast separable box blur in scratch buffer (edge-clamped).
+priv fn box_mean(mut buf: [f64], src_off: u64, tmp_off: u64, dst_off: u64, w: i32, h: i32, rad: i32) {
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    let r_u = rad.to_u64()
+    let inv_k = 1.0 / (2 * rad + 1).to_f64()
+    let x_end = wu - r_u
+    for y in 0u64..hu {
+        let rs = src_off + y * wu
+        let rt = tmp_off + y * wu
+        let acc: f64 = 0.0
+        let dx: i32 = -rad
+        while dx <= rad { acc += buf[rs + idx_edge(dx, w)]; dx += 1 }
+        buf[rt + 0u64] = acc * inv_k
+        for x in 1u64..wu {
+            if x > r_u && x < x_end {
+                acc += buf[rs + x + r_u] - buf[rs + x - r_u - 1u64]
+            } else {
+                let xi = x.to_i32()
+                acc += buf[rs + idx_edge(xi + rad, w)] - buf[rs + idx_edge(xi - rad - 1, w)]
+            }
+            buf[rt + x] = acc * inv_k
+        }
+    }
+    let y_end = hu - r_u
+    for x in 0u64..wu {
+        let acc: f64 = 0.0
+        let dy: i32 = -rad
+        while dy <= rad { acc += buf[tmp_off + idx_edge(dy, h) * wu + x]; dy += 1 }
+        buf[dst_off + x] = acc * inv_k
+        for y in 1u64..hu {
+            if y > r_u && y < y_end {
+                acc += buf[tmp_off + (y + r_u) * wu + x] - buf[tmp_off + (y - r_u - 1u64) * wu + x]
+            } else {
+                let yi = y.to_i32()
+                acc += buf[tmp_off + idx_edge(yi + rad, h) * wu + x] - buf[tmp_off + idx_edge(yi - rad - 1, h) * wu + x]
+            }
+            buf[dst_off + y * wu + x] = acc * inv_k
+        }
+    }
+}
+
+priv fn hist_percentile(hist: [i32], total: i32, pct: f64, scale_max: f64) -> f64 {
+    let bins = hist.len()
+    let target = (total.to_f64() * pct).to_i32()
+    let acc: i32 = 0
+    for b in 0u64..bins {
+        acc += hist[b]
+        if acc >= target {
+            return ((b.to_f64() + 0.5) / bins.to_f64()) * scale_max
+        }
+    }
+    scale_max
+}
+
+/// Evaluate all 6 Guard v3 Anti-Goodhart Physical Realism dimensions on an RGBA8 image.
+/// `style_id`: 0=overcast_daylight, 1=golden_hour_exterior, 2=tactile_editorial, 3=wet_noir_ar, 4=auto.
+/// `scratch_f64` requires >= `w * h * 5` elements.
+pub fn eval_physical_realism_impl(
+    rgba: [u8],
+    w: i32,
+    h: i32,
+    style_id: i32,
+    mut scratch_f64: [f64],
+    mut out_core: GuardV3Core,
+    mut out_aux: GuardV3Aux
+) -> i32 {
+    if w < 32 || h < 32 { return -1 }
+    let wu = w.to_u64()
+    let hu = h.to_u64()
+    let n = wu * hu
+    if rgba.len() < n * 4u64 || scratch_f64.len() < n * 5u64 { return -2 }
+
+    let off_luma = 0u64       // luma255 [0..255]
+    let off_mag  = n          // 3x3 Sobel magnitude [0..1]
+    let off_gy   = n * 2u64   // signed Sobel gy
+    let off_blur = n * 3u64   // 7x7 blurred luma255
+    let off_tmp  = n * 4u64   // box blur scratch
+
+    let srgb_lut = [0.0f64; 256]
+    for i in 0u64..256u64 { srgb_lut[i] = srgb_to_lin(i.to_f64() / 255.0) }
+    let cbrt_lut = [0.0f64; 513]
+    for i in 0u64..513u64 { cbrt_lut[i] = std.f64.cbrt(i.to_f64() / 512.0) }
+
+    let luma_hist = [0i32; 256]
+    let lower_luma_hist = [0i32; 256]
+    let chroma_hist = [0i32; 2048]
+    let edge_luma_hist = [0i32; 256]
+
+    let sum_y: f64 = 0.0
+    let sum_r: f64 = 0.0
+    let sum_b: f64 = 0.0
+    let clip_cnt: i32 = 0
+    let lower_start_y = (h * 50) / 100
+    let lower_cnt: i32 = 0
+
+    // Chromatic depth absorption accumulators (dark vs midtone mean OKLab chroma)
+    let dark_c_sum: f64 = 0.0
+    let dark_c_cnt: i32 = 0
+    let mid_c_sum: f64 = 0.0
+    let mid_c_cnt: i32 = 0
+
+    // 1. Luminance, Clipping, Warmth & Exact OKLab Chroma
+    for y in 0u64..hu {
+        let is_lower = y.to_i32() >= lower_start_y
+        for x in 0u64..wu {
+            let p = y * wu + x
+            let b = p * 4u64
+            let ri = rgba[b + 0u64].to_u64()
+            let gi = rgba[b + 1u64].to_u64()
+            let bi = rgba[b + 2u64].to_u64()
+            let r255 = ri.to_f64()
+            let g255 = gi.to_f64()
+            let b255 = bi.to_f64()
+
+            let lum255 = 0.2126 * r255 + 0.7152 * g255 + 0.0722 * b255
+            scratch_f64[off_luma + p] = lum255
+            sum_y += lum255
+            sum_r += r255
+            sum_b += b255
+
+            let max_ch = if ri >= gi && ri >= bi { ri } else if gi >= bi { gi } else { bi }
+            if lum255 >= 248.0 || max_ch >= 253u64 { clip_cnt += 1 }
+
+            let lb = std.num.min(255u64, std.f64.floor(std.f64.clamp(lum255, 0.0, 255.0)).to_u64())
+            luma_hist[lb] += 1
+            if is_lower { lower_luma_hist[lb] += 1; lower_cnt += 1 }
+
+            let lr = srgb_lut[ri]
+            let lg = srgb_lut[gi]
+            let lb_l = srgb_lut[bi]
+            let l_raw = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb_l
+            let m_raw = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb_l
+            let s_raw = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb_l
+
+            let lc: f64 = 0.0
+            if l_raw > 1.0e-12 {
+                let y0 = cbrt_lut[std.num.min(512u64, (l_raw * 512.0 + 0.5).to_u64())]
+                let y1 = if y0 > 1.0e-6 { y0 - (y0 * y0 * y0 - l_raw) / (3.0 * y0 * y0) } else { std.f64.cbrt(l_raw) }
+                lc = y1 - (y1 * y1 * y1 - l_raw) / (3.0 * y1 * y1)
+            }
+            let mc: f64 = 0.0
+            if m_raw > 1.0e-12 {
+                let y0 = cbrt_lut[std.num.min(512u64, (m_raw * 512.0 + 0.5).to_u64())]
+                let y1 = if y0 > 1.0e-6 { y0 - (y0 * y0 * y0 - m_raw) / (3.0 * y0 * y0) } else { std.f64.cbrt(m_raw) }
+                mc = y1 - (y1 * y1 * y1 - m_raw) / (3.0 * y1 * y1)
+            }
+            let sc: f64 = 0.0
+            if s_raw > 1.0e-12 {
+                let y0 = cbrt_lut[std.num.min(512u64, (s_raw * 512.0 + 0.5).to_u64())]
+                let y1 = if y0 > 1.0e-6 { y0 - (y0 * y0 * y0 - s_raw) / (3.0 * y0 * y0) } else { std.f64.cbrt(s_raw) }
+                sc = y1 - (y1 * y1 * y1 - s_raw) / (3.0 * y1 * y1)
+            }
+            let ok_a = 1.9779984951 * lc - 2.4285922050 * mc + 0.4505937099 * sc
+            let ok_b = 0.0259040371 * lc + 0.7827717662 * mc - 0.8086757660 * sc
+            let ch = std.f64.sqrt(ok_a * ok_a + ok_b * ok_b)
+            let cb = std.num.min(2047u64, std.f64.floor(std.f64.clamp(ch / 0.50, 0.0, 0.999999) * 2048.0).to_u64())
+            chroma_hist[cb] += 1
+
+            if lum255 >= 18.0 && lum255 <= 75.0 {
+                dark_c_sum += ch; dark_c_cnt += 1
+            } else if lum255 > 75.0 && lum255 <= 175.0 {
+                mid_c_sum += ch; mid_c_cnt += 1
+            }
+        }
+    }
+
+    let nf = n.to_f64()
+    let mean_y = sum_y / nf
+    let warmth = (sum_r - sum_b) / (nf * 255.0)
+    let luma_p05 = hist_percentile(luma_hist, n.to_i32(), 0.05, 255.0)
+    let luma_p50 = hist_percentile(luma_hist, n.to_i32(), 0.50, 255.0)
+    let luma_p95 = hist_percentile(luma_hist, n.to_i32(), 0.95, 255.0)
+    let lower_p10 = hist_percentile(lower_luma_hist, lower_cnt, 0.10, 255.0)
+    let lower_p85 = hist_percentile(lower_luma_hist, lower_cnt, 0.85, 255.0)
+    let oklab_p90 = hist_percentile(chroma_hist, n.to_i32(), 0.90, 0.50)
+    let highlight_clip_ratio = clip_cnt.to_f64() / nf
+
+    // 2. 7x7 Blurred Luma for Multi-Scale Bevel Thickness & High-Pass Mirror Symmetry
+    box_mean(mut scratch_f64, off_luma, off_tmp, off_blur, w, h, 3)
+
+    // 3. 3x3 Sobel Gradients -> Edge White Glare (AP-R17), Floor Sharp Specular (AP-R19), Bevel Shoulder (AP-R18)
+    let edge_cnt: i32 = 0
+    let edge_glare_cnt: i32 = 0
+    let floor_y0 = (h * 62) / 100
+    let floor_y1 = (h * 96) / 100
+    let upper_y0 = (h * 12) / 100
+    let upper_y1 = (h * 56) / 100
+
+    let floor_px: i32 = 0
+    let floor_sharp_px: i32 = 0
+    let floor_spec_sharp_px: i32 = 0
+    let upper_px: i32 = 0
+    let upper_sharp_px: i32 = 0
+
+    let edge_fine_sum: f64 = 0.0
+    let edge_meso_sum: f64 = 0.0
+    let inv1020 = 1.0 / 1020.0
+
+    for y in 0u64..hu {
+        let yi = y.to_i32()
+        let ym = idx_edge(yi - 1, h) * wu
+        let y0 = y * wu
+        let yp = idx_edge(yi + 1, h) * wu
+        let in_floor = yi >= floor_y0 && yi < floor_y1
+        let in_upper = yi >= upper_y0 && yi < upper_y1
+
+        for x in 0u64..wu {
+            let xi = x.to_i32()
+            let xm = idx_edge(xi - 1, w)
+            let xp = idx_edge(xi + 1, w)
+            let p = y0 + x
+
+            let tl = scratch_f64[off_luma + ym + xm]
+            let tc = scratch_f64[off_luma + ym + x ]
+            let tr = scratch_f64[off_luma + ym + xp]
+            let ml = scratch_f64[off_luma + y0 + xm]
+            let mc = scratch_f64[off_luma + p]
+            let mr = scratch_f64[off_luma + y0 + xp]
+            let bl = scratch_f64[off_luma + yp + xm]
+            let bc = scratch_f64[off_luma + yp + x ]
+            let br = scratch_f64[off_luma + yp + xp]
+
+            let gx = (-tl + tr - 2.0 * ml + 2.0 * mr - bl + br) * inv1020
+            let gy = (-tl - 2.0 * tc - tr + bl + 2.0 * bc + br) * inv1020
+            let mag = std.f64.sqrt(gx * gx + gy * gy)
+            scratch_f64[off_mag + p] = mag
+            scratch_f64[off_gy + p] = gy
+
+            if mag > 0.045 {
+                edge_cnt += 1
+                if mc > 225.0 { edge_glare_cnt += 1 }
+                let eb = std.num.min(255u64, std.f64.floor(std.f64.clamp(mc, 0.0, 255.0)).to_u64())
+                edge_luma_hist[eb] += 1
+
+                // Compare fine edge contrast vs 7x7 meso-bevel shoulder contrast
+                let b_left = scratch_f64[off_blur + y0 + idx_edge(xi - 2, w)]
+                let b_right = scratch_f64[off_blur + y0 + idx_edge(xi + 2, w)]
+                let b_up = scratch_f64[off_blur + idx_edge(yi - 2, h) * wu + x]
+                let b_dn = scratch_f64[off_blur + idx_edge(yi + 2, h) * wu + x]
+                let meso_g = std.f64.hypot(b_right - b_left, b_dn - b_up) / 510.0
+                edge_fine_sum += mag
+                edge_meso_sum += meso_g
+            }
+
+            if in_floor {
+                floor_px += 1
+                if mag > 0.065 { floor_sharp_px += 1 }
+                if mag > 0.055 && mc > 145.0 { floor_spec_sharp_px += 1 }
+            }
+            if in_upper {
+                upper_px += 1
+                if mag > 0.065 { upper_sharp_px += 1 }
+            }
+        }
+    }
+
+    let edge_white_glare_ratio = if edge_cnt > 0 { edge_glare_cnt.to_f64() / edge_cnt.to_f64() } else { 0.0 }
+    let edge_luma_p99 = if edge_cnt > 0 { hist_percentile(edge_luma_hist, edge_cnt, 0.99, 255.0) } else { 0.0 }
+
+    // 4. Mirror Floor Detection (AP-R19): high-pass vertical reflection symmetry + crisp floor specular streaks
+    let floor_spec_sharp = if floor_px > 0 { floor_spec_sharp_px.to_f64() / floor_px.to_f64() } else { 0.0 }
+    let floor_edge_rate = if floor_px > 0 { floor_sharp_px.to_f64() / floor_px.to_f64() } else { 0.0 }
+    let upper_edge_rate = if upper_px > 0 { upper_sharp_px.to_f64() / upper_px.to_f64() } else { 0.001 }
+    let floor_to_upper_sharp = floor_edge_rate / std.f64.max(upper_edge_rate, 0.025)
+
+    // Inverted vertical symmetry correlation around horizon split (y_mid = 62% height) on high-pass luma
+    let y_split = (h * 62) / 100
+    let band_h = std.num.min((h - y_split - 4).to_u64(), (y_split - 4).to_u64())
+    let dot_sym: f64 = 0.0
+    let n_a: f64 = 0.0
+    let n_b: f64 = 0.0
+    for d in 2u64..band_h {
+        let y_dn = (y_split.to_u64() + d) * wu
+        let y_up = (y_split.to_u64() - d) * wu
+        let x: u64 = 0u64
+        while x < wu {
+            let hp_dn = scratch_f64[off_luma + y_dn + x] - scratch_f64[off_blur + y_dn + x]
+            let hp_up = scratch_f64[off_luma + y_up + x] - scratch_f64[off_blur + y_up + x]
+            dot_sym += hp_dn * hp_up
+            n_a += hp_dn * hp_dn
+            n_b += hp_up * hp_up
+            x += 2u64
+        }
+    }
+    let mirror_corr = if n_a > 1.0 && n_b > 1.0 {
+        std.f64.max(0.0, dot_sym / std.f64.sqrt(n_a * n_b))
+    } else { 0.0 }
+
+    // Penalize crisp bright specular reflections in the floor & sharp inverted mirror correlation
+    let pen_spec = std.f64.clamp((floor_spec_sharp - 0.015) / 0.14, 0.0, 1.0)
+    let pen_sym  = std.f64.clamp((mirror_corr - 0.12) / 0.45, 0.0, 1.0)
+    let pen_rat  = std.f64.clamp((floor_to_upper_sharp - 1.05) / 1.20, 0.0, 1.0)
+    let mirror_reflection_unblurred_score = 100.0 * std.f64.clamp(1.0 - (0.50 * pen_spec + 0.30 * pen_sym + 0.20 * pen_rat), 0.0, 1.0)
+
+    // 5. Contact Grounding & Meniscus Darkening Score (AP-R22)
+    let contact_y0 = (h * 46) / 100
+    let contact_y1 = (h * 84) / 100
+    let h_edge_cnt: i32 = 0
+    let grounded_cnt: i32 = 0
+    let glow_base_cnt: i32 = 0
+    for yi in contact_y0..contact_y1 {
+        let y = yi.to_u64()
+        let y_abv = idx_edge(yi - 3, h) * wu
+        let y_bel = idx_edge(yi + 3, h) * wu
+        for x in 2u64..(wu - 2u64) {
+            let p = y * wu + x
+            let gy_abs = std.f64.abs(scratch_f64[off_gy + p])
+            let mag = scratch_f64[off_mag + p]
+            // Predominantly horizontal structural/base edge
+            if mag > 0.055 && gy_abs >= mag * 0.72 {
+                h_edge_cnt += 1
+                let la = scratch_f64[off_luma + y_abv + x]
+                let lb = scratch_f64[off_luma + y_bel + x]
+                if lb < la * 0.94 || lb < mean_y * 0.72 {
+                    grounded_cnt += 1
+                } else if lb > la * 1.18 && lb > 110.0 {
+                    glow_base_cnt += 1
+                }
+            }
+        }
+    }
+    let ground_ratio = if h_edge_cnt > 20 { grounded_cnt.to_f64() / h_edge_cnt.to_f64() } else { 0.70 }
+    let glow_ratio = if h_edge_cnt > 20 { glow_base_cnt.to_f64() / h_edge_cnt.to_f64() } else { 0.0 }
+    let lower_dyn = std.f64.clamp((lower_p85 - lower_p10) / 135.0, 0.0, 1.0)
+    let contact_grounding_score = 100.0 * std.f64.clamp(
+        0.52 * std.f64.clamp(ground_ratio / 0.62, 0.0, 1.0)
+        + 0.30 * lower_dyn
+        + 0.18 * (1.0 - std.f64.clamp(glow_ratio / 0.35, 0.0, 1.0)),
+        0.0, 1.0
+    )
+
+    // 6. Optical Thickness, Bevel Shoulder & Beer-Lambert Chromatic Depth Score (AP-R18 / AP-R20)
+    let bevel_ratio = if edge_fine_sum > 1.0e-6 { edge_meso_sum / edge_fine_sum } else { 0.0 }
+    // Real sculpted bevels & thick optics exhibit meso/fine gradient support in [0.42..1.35] (paper-thin aliasing drops < 0.25)
+    let s_bevel = band_score(bevel_ratio, 0.45, 1.35, 0.35)
+    let dark_c = if dark_c_cnt > 50 { dark_c_sum / dark_c_cnt.to_f64() } else { 0.02 }
+    let mid_c = if mid_c_cnt > 50 { mid_c_sum / mid_c_cnt.to_f64() } else { 0.02 }
+    // Rich tonal variation without milky collapse or clipped neon
+    let tonal_span = std.f64.clamp((luma_p95 - luma_p05) / 160.0, 0.0, 1.0)
+    let depth_chroma_coh = band_score(dark_c / std.f64.max(mid_c, 0.01), 0.35, 1.45, 0.45)
+    let s_anti_glare = std.f64.clamp(1.0 - (edge_white_glare_ratio / 0.10), 0.0, 1.0)
+    let optical_thickness_refraction_score = 100.0 * (0.40 * s_bevel + 0.25 * tonal_span + 0.20 * depth_chroma_coh + 0.15 * s_anti_glare)
+
+    // 7. Style-Aware Envelope & Dark-Monoculture Telemetry (AP-R21)
+    let det_style = detect_style_impl(mean_y, luma_p50, warmth)
+    let style_envelope_score = style_envelope_score_impl(mean_y, luma_p05, luma_p50, luma_p95, oklab_p90, warmth, style_id)
+    let dark_mono = if mean_y < 68.0 && luma_p50 < 60.0 { 1 } else { 0 }
+
+    // 8. Composite Guard v3 Score & Strict Anti-Goodhart Flags
+    let s_glare = 100.0 * std.f64.clamp(1.0 - std.f64.max(0.0, edge_white_glare_ratio - 0.008) / 0.085, 0.0, 1.0)
+    let s_clip  = 100.0 * std.f64.clamp(1.0 - std.f64.max(0.0, highlight_clip_ratio - 0.002) / 0.030, 0.0, 1.0)
+    let composite_v3 =
+        0.22 * s_glare
+        + 0.12 * s_clip
+        + 0.20 * mirror_reflection_unblurred_score
+        + 0.18 * contact_grounding_score
+        + 0.14 * optical_thickness_refraction_score
+        + 0.14 * style_envelope_score
+
+    let flags: i32 = 0
+    let crit: i32 = 0
+    let warn: i32 = 0
+    if edge_white_glare_ratio > 0.035 {
+        flags += 1
+        if edge_white_glare_ratio > 0.065 { crit += 1 } else { warn += 1 }
+    }
+    if highlight_clip_ratio > 0.008 {
+        flags += 2
+        if highlight_clip_ratio > 0.025 { crit += 1 } else { warn += 1 }
+    }
+    if mirror_reflection_unblurred_score < 72.0 {
+        flags += 4
+        if mirror_reflection_unblurred_score < 55.0 { crit += 1 } else { warn += 1 }
+    }
+    if contact_grounding_score < 68.0 {
+        flags += 8
+        if contact_grounding_score < 50.0 { crit += 1 } else { warn += 1 }
+    }
+    if optical_thickness_refraction_score < 68.0 {
+        flags += 16
+        warn += 1
+    }
+    if oklab_p90 > 0.145 {
+        flags += 32
+        crit += 1
+    }
+    if style_envelope_score < 72.0 {
+        flags += 64
+        warn += 1
+    }
+
+    let verdict: i32 = if crit > 0 || composite_v3 < 76.0 { 2 } else if warn > 0 || composite_v3 < 85.0 { 1 } else { 0 }
+
+    out_core.edge_white_glare_ratio = edge_white_glare_ratio
+    out_core.edge_luma_p99 = edge_luma_p99
+    out_core.highlight_clip_ratio = highlight_clip_ratio
+    out_core.mirror_reflection_unblurred_score = mirror_reflection_unblurred_score
+    out_core.contact_grounding_score = contact_grounding_score
+    out_core.optical_thickness_refraction_score = optical_thickness_refraction_score
+    out_core.style_envelope_score = style_envelope_score
+    out_core.composite_v3_score = composite_v3
+
+    out_aux.mean_y = mean_y
+    out_aux.luma_p05 = luma_p05
+    out_aux.luma_p50 = luma_p50
+    out_aux.luma_p95 = luma_p95
+    out_aux.oklab_p90 = oklab_p90
+    out_aux.floor_spec_sharp = floor_spec_sharp
+    out_aux.detected_style = det_style
+    out_aux.flag_mask = flags
+    out_aux.dark_monoculture_flag = dark_mono
+    out_aux.verdict_code = verdict
+    0
+}
+
+@export("bg3_eval_physical_realism")
+pub fn bg3_eval_physical_realism(
+    rgba: [u8], w: i32, h: i32, style_id: i32,
+    mut scratch_f64: [f64], mut out_core: GuardV3Core, mut out_aux: GuardV3Aux
+) -> i32 {
+    eval_physical_realism_impl(rgba, w, h, style_id, mut scratch_f64, mut out_core, mut out_aux)
+}
+
+@export("bg3_style_envelope_score")
+pub fn bg3_style_envelope_score(mean_y: f64, p05: f64, p50: f64, p95: f64, oklab_p90: f64, warmth: f64, style_id: i32) -> f64 {
+    style_envelope_score_impl(mean_y, p05, p50, p95, oklab_p90, warmth, style_id)
+}
+
+@export("bg3_detect_style")
+pub fn bg3_detect_style(mean_y: f64, p50: f64, warmth: f64) -> i32 {
+    detect_style_impl(mean_y, p50, warmth)
+}
+
+test "guard v3 detects clipped white edge glare and approves bright overcast daylight without dark bias" {
+    let w = 64
+    let h = 48
+    let img = [0u8; 12288]
+    let sc = [0.0f64; 15360]
+    let core_bad = GuardV3Core {}
+    let aux_bad = GuardV3Aux {}
+
+    // Synthetic harsh-glare dark frame: dark background + clipped 255 white 2-px grid bars
+    for y in 0u64..48u64 {
+        for x in 0u64..64u64 {
+            let p = (y * 64u64 + x) * 4u64
+            let hot = (x % 8u64 == 0u64) || (y % 8u64 == 0u64)
+            let v: u8 = if hot { 255u8 } else { 22u8 }
+            img[p + 0u64] = v; img[p + 1u64] = v; img[p + 2u64] = v; img[p + 3u64] = 255u8
+        }
+    }
+    assert eval_physical_realism_impl(img, w, h, 3, mut sc, mut core_bad, mut aux_bad) == 0
+    assert core_bad.edge_white_glare_ratio > 0.15
+    assert core_bad.highlight_clip_ratio > 0.10
+    assert (aux_bad.flag_mask % 2) == 1 // AP_R17_EDGE_WHITE_GLARE set!
+
+    // Synthetic bright Scandinavian overcast daylight frame (no dark crutch, realistic shadow gap, soft sky)
+    let core_day = GuardV3Core {}
+    let aux_day = GuardV3Aux {}
+    for y in 0u64..48u64 {
+        for x in 0u64..64u64 {
+            let p = (y * 64u64 + x) * 4u64
+            let base = if y < 23u64 { 182.0 + (x.to_f64() * 0.35) }
+                       else if y < 27u64 { 42.0 + ((y - 23u64).to_f64() * 8.0) } // grounded contact shadow gap
+                       else { 142.0 - ((y - 27u64).to_f64() * 0.9) + std.f64.sin(x.to_f64() * 0.35) * 9.0 }
+            let r = std.f64.clamp(base + 3.0, 18.0, 220.0).to_u8()
+            let g = std.f64.clamp(base + 1.0, 18.0, 218.0).to_u8()
+            let b = std.f64.clamp(base - 2.0, 18.0, 215.0).to_u8()
+            img[p + 0u64] = r; img[p + 1u64] = g; img[p + 2u64] = b; img[p + 3u64] = 255u8
+        }
+    }
+    assert eval_physical_realism_impl(img, w, h, 0, mut sc, mut core_day, mut aux_day) == 0
+    assert core_day.edge_white_glare_ratio < 0.01
+    assert core_day.highlight_clip_ratio == 0.0
+    assert core_day.style_envelope_score >= 85.0
+    assert aux_day.detected_style == 0 && aux_day.dark_monoculture_flag == 0
+}

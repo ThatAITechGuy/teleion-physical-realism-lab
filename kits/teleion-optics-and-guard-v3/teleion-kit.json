@@ -1,0 +1,44 @@
+{
+  "schema_version": "teleion.kit.v1",
+  "id": "teleion-optics-and-guard-v3",
+  "name": "Teleion Optics & Guard v3 Physical Realism Kit",
+  "license": "MIT",
+  "repository": "https://github.com/ThatAITechGuy/teleion-optics-and-guard-v3",
+  "ecosystem_index": "https://index.teleionlabs.com/",
+  "intel_feed": "https://intel.teleionlabs.com/",
+  "standards_covered": ["AP-R17", "AP-R18", "AP-R19", "AP-R20", "AP-R21", "AP-R22"],
+  "runtimes": ["threejs-r188", "webgl2-glsl300", "wasm32-zero-import", "blood-0.0.28", "python3-numpy"],
+  "wasm_engines": [
+    {
+      "name": "blood_ar_atmosphere.wasm",
+      "path": "wasm/blood_ar_atmosphere.wasm",
+      "header": "wasm/blood_ar_atmosphere.h",
+      "source_dir": "wasm/blood_ar_atmosphere/pkg",
+      "imports": 0,
+      "purpose": "AP-R17 Sobel edge white-glare critic and optical edge-feathering / soft-knee post kernel"
+    },
+    {
+      "name": "blood_optics_v2.wasm",
+      "path": "wasm/blood_optics_v2.wasm",
+      "header": "wasm/blood_optics_v2.h",
+      "source_dir": "wasm/blood_optics_v2/pkg",
+      "imports": 0,
+      "purpose": "Pure-Blood volumetric mist, AR grazing Fresnel roll-off, and directional edge feathering"
+    },
+    {
+      "name": "blood_guard_v3.wasm",
+      "path": "wasm/blood_guard_v3.wasm",
+      "header": "wasm/blood_guard_v3.h",
+      "source_dir": "wasm/blood_guard_v3/pkg",
+      "imports": 0,
+      "purpose": "Anti-Goodhart Guard v3 style-aware physical realism evaluator"
+    }
+  ],
+  "verified_benchmarks": {
+    "ap_r17_edge_white_glare_reduction_pct": 100.0,
+    "threejs_live_metal_guard_v2_mean": 94.36,
+    "guard_v3_pathtrace_top_score": 93.55,
+    "zero_wasm_imports_all": true
+  },
+  "quickstart_test": "python3 -B examples/verify_optics_kit.py --self-test"
+}

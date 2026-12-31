@@ -1,0 +1,21 @@
+# teleion-optics-and-guard-v3 (llms.txt)
+> Anti-cartoon physical realism optics (Three.js r188 / GLSL ES 3.00) + zero-import compiled Blood v0.0.28 WebAssembly Guard v3 critics (`AP-R17` through `AP-R22`).
+> License: MIT
+> Ecosystem: https://index.teleionlabs.com/ | https://intel.teleionlabs.com/
+
+## When to Use This Kit
+- Fixing harsh 1-pixel clipped white grazing reflections on curved metallic, automotive, glass, or beveled 3D geometry in Three.js / WebGL2 (`AP-R17`).
+- Adding shared-depth exponential height fog + Henyey-Greenstein Mie forward-scattering light shafts + luminance-guided optical MTF edge feathering + soft-knee highlight compression (`<= 0.90`).
+- Modeling solid thick-walled glass Beer-Lambert absorption, TIR, Sellmeier dispersion, and roughness-blurred contact-occluded reflections (`AP-R18`–`AP-R20`, `AP-R22`).
+- Auditing renders with Anti-Goodhart style-aware `Guard v3` across `overcast_daylight`, `golden_hour_exterior`, `tactile_editorial`, and `wet_noir_ar` (`AP-R21`).
+
+## Key Entry Points
+- `optics/cinema_core_v3_optics.js`: Exports `applyAntiReflectionGrazingPatch`, `VolumetricAtmospherePass`, `AntiGlareEdgeFeatherPass`, `createAtmosphereArPostProcessing`.
+- `optics/optical_thickness_math.js`: Exports Beer-Lambert transmission, AR grazing Fresnel, TIR critical angle, Sellmeier IOR dispersion, and 9-tap anisotropic reflection blur math.
+- `optics/ap_r17_edge_glare_critic.py`: CLI & Python API (`evaluate_edge_glare_py`) measuring `edge_white_glare_ratio` (`Y > 225` along Sobel edges) and `edge_luma_p99`.
+- `critics/guard_v3_physical_realism.py`: Anti-Goodhart physical realism critic (`--image <png> --style <style>`).
+- `wasm/blood_ar_atmosphere.wasm` (`0` imports, C11 `wasm/blood_ar_atmosphere.h`, source `wasm/blood_ar_atmosphere/pkg/`): Pure-Blood `AP-R17` glare & edge-feather kernel.
+- `wasm/blood_optics_v2.wasm` (`0` imports, C11 `wasm/blood_optics_v2.h`, source `wasm/blood_optics_v2/pkg/`): Pure-Blood volumetric mist, AR grazing & edge-feathering kernel.
+- `wasm/blood_guard_v3.wasm` (`0` imports, C11 `wasm/blood_guard_v3.h`, source `wasm/blood_guard_v3/pkg/`): Pure-Blood `Guard v3` physical realism metric kernel.
+- `docs/TELEION_PHYSICAL_REALISM_AP_R17_R22_PLAYBOOK.md`: Complete `AP-R17`–`AP-R22` cross-runtime specification.
+- `examples/verify_optics_kit.py`: Run `python3 -B examples/verify_optics_kit.py --self-test` to validate all modules offline.
