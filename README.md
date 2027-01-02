@@ -66,3 +66,11 @@ MIT licence.
 
 ### Added Kit · Wave 44A Unified Codex 18-Agency MoE + Pure-Blood Wasm 6-Variation Lab
 - **[`kits/teleion-unified-codex-recursive-lab/`](kits/teleion-unified-codex-recursive-lab/)** — Deeply parameterized (`26` tunable settings in `experiment_config.json`) 6-variation (`V1..V6`) side-by-side comparison workbench unifying Codex's 3-tier 18-Agency MoE Council & historical ledgers (`autolearn_evolution_ledger.jsonl` Gen 0->8 `94.79->96.71`, `terrain-and-form` `100`-run `learning.jsonl`, `critique_100q`) with Pure-Blood zero-import Wasm (`blood_recursive_learner`, `blood_guard_v3`, `blood_optics_v2`) and `AP-V01..V04` Anti-Plain-Block gating (`0` blocks/warns on V4–V6, `0.00%` glare, interactive A/B curtain [`Teleion-Unified-Recursive-Comparison-Workbench.html`](kits/teleion-unified-codex-recursive-lab/Teleion-Unified-Recursive-Comparison-Workbench.html)).
+
+---
+
+## Part of Teleion Labs Open Ecosystem
+- **Browse the Live Index:** [index.teleionlabs.com](https://index.teleionlabs.com/)
+- **Search & Verify Technical Intel (0-Key MCP):** [intel.teleionlabs.com](https://intel.teleionlabs.com/) (`https://intel.teleionlabs.com/mcp`)
+- **Remix Verified Facts into Prompts:** [Teleion Bit Remixer](https://thataitechguy.github.io/teleion-bit-remixer/)
+- **Shared Company Memory for Teams & AI Agents (10-Day Free Trial):** [teleionlabs.com](https://teleionlabs.com/)
